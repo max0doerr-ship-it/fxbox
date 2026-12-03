@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "3.7"
+VERSION = "3.8"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -195,6 +195,45 @@ def refresh_audio_devices():
         log.info("audio device refresh failed: %s", e)
 
 
+def default_output_name(sd):
+    try:
+        return sd.query_devices(kind="output")["name"]
+    except Exception:
+        return "the Windows default output"
+
+
+def fallback_outputs(sd):
+    """Other outputs to try when the default one is busy: the laptop's own
+    speakers / headphones first, never the GRV6 (Serato has it)."""
+    devs, _ = list_devices()
+    default = default_output_name(sd)
+    picks = [d for d in devs if d["outputs"] > 0 and d["name"] != default
+             and "grv" not in d["name"].lower() and "ddj" not in d["name"].lower()
+             and "mapper" not in d["name"].lower() and "primary sound" not in d["name"].lower()
+             and d["api"] in ("Windows WASAPI", "MME", "Windows DirectSound")]
+    picks.sort(key=lambda d: (default_api_rank(d["api"]),
+                              0 if any(w in d["name"].lower() for w in ("speaker", "headphone")) else 1))
+    return picks[:4]
+
+
+def plain_audio_error(e, out, inp, sd):
+    """Turn a PortAudio error into one plain sentence with the fix."""
+    text = str(e)
+    busy = "-9985" in text or "unavailable" in text.lower() or "-9996" in text
+    if busy:
+        name = (out or {}).get("name") or (inp or {}).get("name") or default_output_name(sd)
+        if "grv" in name.lower() or "ddj" in name.lower():
+            return (f"{name} is busy: Serato uses the GRV6's sound card while it's open. "
+                    "In Audio setup, pick another output (like Speakers), or start fxbox "
+                    "before Serato")
+        return (f"{name} is busy: another app is using it. Close that app or pick another "
+                "device in Audio setup")
+    if "-9997" in text or "sample rate" in text.lower():
+        return ("The audio device doesn't accept fxbox's sample rate. In Windows sound "
+                "settings set it to 48000 Hz, or pick another device")
+    return f"Couldn't start audio: {text}"
+
+
 def default_api_rank(api):
     """Prefer the lowest-delay Windows audio system."""
     order = ["Windows WASAPI", "ASIO", "Windows WDM-KS", "Core Audio", "ALSA",
@@ -307,6 +346,7 @@ class Hub:
         self.started_at = None
         self.sync_ms = 0
         self.detector = None
+        self.notice = None
         self.lock = threading.RLock()
         self._start_link()
         self.midi = Midi(self)
@@ -372,33 +412,45 @@ class Hub:
             if s["link"]:
                 self._start_link()
 
-            # Try 48 kHz first, then the device's own rate (Windows shared mode
-            # only accepts the rate set in Windows sound settings).
-            rates = [fx.SR]
-            for d in (out, inp):
-                if d and int(d["rate"]) not in rates:
-                    rates.append(int(d["rate"]))
-            if not out:
-                try:
-                    r = int(sd.query_devices(kind="output")["default_samplerate"])
-                    if r not in rates:
-                        rates.append(r)
-                except Exception:
-                    pass
+            # Which outputs to try. A chosen output is used as is. With "Windows
+            # default", fxbox falls back to another output if the default one is
+            # busy: Serato keeps the GRV6's sound card to itself while it runs.
+            outs = [out] if out else [None] + fallback_outputs(sd)
             last = None
-            for sr in rates:
-                try:
-                    self._open(sd, sr, demo, inp, out, int(s["block"]))
-                    self.running = True
-                    self.started_at = time.time()
-                    where = "demo beat" if demo else inp["name"]
-                    self.info = f"{where} → {out['name'] if out else 'default output'} @ {sr} Hz"
-                    log.info("started: %s", self.info)
-                    return True
-                except Exception as e:
-                    last = e
-                    self._close()
-            self.error = f"Couldn't start audio: {last}"
+            for o in outs:
+                # 48 kHz first, then the device's own rate (Windows shared mode
+                # only accepts the rate set in Windows sound settings)
+                rates = [fx.SR]
+                for d in (o, inp):
+                    if d and int(d["rate"]) not in rates:
+                        rates.append(int(d["rate"]))
+                if o is None:
+                    try:
+                        r = int(sd.query_devices(kind="output")["default_samplerate"])
+                        if r not in rates:
+                            rates.append(r)
+                    except Exception:
+                        pass
+                for sr in rates:
+                    try:
+                        self._open(sd, sr, demo, inp, o, int(s["block"]))
+                        self.running = True
+                        self.started_at = time.time()
+                        where = "demo beat" if demo else inp["name"]
+                        oname = o["name"] if o else default_output_name(sd)
+                        self.info = f"{where} → {oname} @ {sr} Hz"
+                        self.notice = None
+                        if o is not None and out is None:
+                            busy = default_output_name(sd)
+                            self.notice = (f"{busy} is busy (Serato uses it while it's open), so "
+                                           f"fxbox is playing through {o['name']} instead. "
+                                           "Pick a different output in Audio setup if you like.")
+                        log.info("started: %s", self.info)
+                        return True
+                    except Exception as e:
+                        last = e
+                        self._close()
+            self.error = plain_audio_error(last, out, inp, sd)
             if str(last) != getattr(self, "_last_fail", None):   # don't flood the log
                 log.error("start failed: %s", last)
             self._last_fail = str(last)
@@ -581,6 +633,8 @@ class Hub:
             out.append({"level": "error",
                         "text": "An effect hit an error, so the music is passing straight "
                                 "through – see Error log"})
+        if self.running and self.notice:
+            out.append({"level": "info", "text": self.notice})
         if self.midi.error:
             out.append({"level": "warn", "text": self.midi.error})
         elif not self.midi.ports:

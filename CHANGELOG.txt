@@ -3,6 +3,23 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 3.8  (3 Dec 2026)  -  works with Serato open
+----------------------------------------------------
+Press Stop, then Update in fxbox.
+
+  - Fix: "Device unavailable [PaErrorCode -9985]" when Serato was open.
+    Windows' default output on this laptop is the GRV6, and Serato keeps
+    the GRV6's sound card to itself while it runs, so fxbox couldn't
+    open it. (Link wasn't the cause.)
+  - Now, with the output on "Windows default", fxbox tries the default
+    first and, if it's busy, plays through the laptop's speakers or
+    headphones instead. The status line says which one it picked.
+  - If you picked the GRV6 as the output yourself and Serato has it, the
+    status line now says so in plain words and how to fix it, and fxbox
+    starts by itself as soon as the GRV6 is free.
+  - Clearer message if a device doesn't accept the sample rate.
+
+
 VERSION 3.7  (3 Dec 2026)  -  better, not bigger
 ------------------------------------------------
 No new features. Press Stop, then Update in fxbox.
