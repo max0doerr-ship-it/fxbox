@@ -3,6 +3,36 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 3.7  (3 Dec 2026)  -  better, not bigger
+------------------------------------------------
+No new features. Press Stop, then Update in fxbox.
+
+Smoother, no clicks
+  - Every pad now fades in and out over about 3 ms from the exact moment
+    you hit or let go of it. Before, the fade was under 1 ms and could
+    click on deep house bass. Checked on a 55 Hz bass tone: BASS KILL,
+    ECHO and ROLL on and off no longer click.
+  - ECHO OUT: letting go now fades the tail out instead of cutting it.
+
+Cleaner sound for house
+  - REVERB: the bass is cut going into the reverb, so the tail no longer
+    muddies the kick. The level is nudged up a little to make up for it.
+  - ECHO and REVERB: the track dips less while you hold them (25%
+    instead of 50%), so the groove keeps going under the effect.
+  - FILTER low-pass: less resonance near the bottom, so a full low-pass
+    sweep doesn't boom.
+
+Steadier beat finder (when Link is off)
+  - It listens more to the kick and less to off-beat hi-hats.
+  - It won't jump to a different spot in the beat on one reading; it has
+    to hear the new spot twice in a row first.
+  - It rests while Link or a manual BPM is in charge (less CPU).
+
+Snappier screen
+  - The hub updates faster (beat dots, pads and knobs follow you more
+    closely), and still slows right down when it's minimised.
+
+
 VERSION 3.6  (3 Dec 2026)  -  set up for the LPD8 MK2
 -----------------------------------------------------
 No new Python packages needed. Press Stop, then Update in fxbox.

@@ -402,7 +402,7 @@ async function poll() {
     $("dot").className = "dot err"; $("stateText").textContent = "fxbox isn't running";
     showStatus([{level: "error", text: "fxbox isn't running – start it from the fxbox icon"}], true);
   }
-  setTimeout(poll, document.hidden ? 2000 : 250);   // lighter when minimised
+  setTimeout(poll, document.hidden ? 2000 : 150);   // lighter when minimised
 }
 
 async function act(path, body = {}) {
