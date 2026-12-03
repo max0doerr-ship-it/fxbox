@@ -3,6 +3,46 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 3.5  (3 Dec 2026)  -  safer backend
+-------------------------------------------
+No new Python packages needed. Press Stop, then Update in fxbox.
+
+Safe to have between the GRV6 and your speakers
+  - Never cuts the music: if an effect ever hits a bug, your mix passes
+    straight through untouched instead of going silent, and the status
+    line says so.
+  - True bypass: with no pads held, the music comes out exactly as it
+    went in (checked bit for bit by the self-test). The old always-on
+    soft limiter is gone. A clean limiter only steps in if effects would
+    push the level over the top, then lets go smoothly.
+  - Reconnects by itself: if the audio interface drops out or Windows
+    resets its audio, fxbox keeps trying to start again about once a
+    second and carries on as soon as it can. The status line shows
+    "Audio dropped out - reconnecting by itself".
+
+Safer updates
+  - Update won't run while the effects are playing (press Stop first),
+    so an update can't cut the music mid-set.
+  - Each update is tested before fxbox switches to it. If the new
+    version fails its self-test, fxbox stays on the version you had.
+  - If the new version doesn't start, fxbox goes back to the version
+    before it by itself and tells you in the status line. Your settings
+    are always kept.
+
+Tighter pad timing
+  - Pad hits now start at the exact sample they were hit at (one audio
+    block later, always the same delay) instead of landing anywhere from
+    0 to one block late. Makes ECHO, REVERB, BASS KILL, ROLL, BUILD and
+    PANIC feel tighter, most of all at buffer 512 or 1024.
+
+Self-test
+  - New tests.py checks every pad, the knobs at their extremes, PANIC,
+    true bypass, the limiter, pad timing and the beat finder, without a
+    sound card. It runs before every update (about 10 seconds).
+  - Small fix: holding pads 4 + 8 and then pressing another pad no
+    longer sets off PANIC again.
+
+
 VERSION 3.4  (3 Dec 2026)  -  looks, speed, house-ready BUILD and ECHO OUT
 --------------------------------------------------------------------------
 No new Python packages needed. Press Update in fxbox to get it.

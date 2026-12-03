@@ -501,7 +501,7 @@ $("showErr").onclick = () => showText("ERROR LOG", "/api/log");
 // Update: git pull on the hub, then it restarts and this window reloads
 $("update").onclick = async () => {
   const b = $("update"); b.disabled = true; b.textContent = "Updating…";
-  updMsg = {level: "info", text: "Checking GitHub for updates…"};
+  updMsg = {level: "info", text: "Getting the update and testing it before switching (about 15 seconds)…"};
   try {
     const r = await api("/api/update", {});
     updMsg = {level: r.ok ? (r.restart ? "info" : "ok") : "error",

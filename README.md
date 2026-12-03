@@ -94,8 +94,12 @@ If pads or knobs don't respond, run `python fxbox.py --monitor`, press them, and
 
 `python fxbox.py --render test.wav` plays every effect in turn on the demo beat and saves it as a WAV.
 
+## Self-test
+
+`python tests.py` checks every effect, PANIC, true bypass, the limiter, pad timing and the beat finder, with no sound card needed. Update runs it on the new version before switching to it.
+
 ## Updates
 
-fxbox is kept in a private GitHub repository. Press **Update** in the hub to get the newest version: it pulls the changes, installs new Python packages only if `requirements.txt` changed, and restarts the hub. When the hub starts, it checks once and shows "Update available" in the status line. Nothing updates unless you press the button, and your `settings.json` is never touched.
+fxbox is kept in a private GitHub repository. Press **Stop**, then **Update** in the hub to get the newest version: it pulls the changes, runs the self-test (and stays on your current version if it fails), installs new Python packages only if `requirements.txt` changed, and restarts the hub. When the hub starts, it checks once and shows "Update available" in the status line. Nothing updates unless you press the button, and your `settings.json` is never touched.
 
 See `CHANGELOG.txt` for what changed in each version.

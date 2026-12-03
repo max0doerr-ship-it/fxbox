@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "3.4"
+VERSION = "3.5"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -183,6 +183,18 @@ def list_devices():
         return [], str(e)
 
 
+def refresh_audio_devices():
+    """Make PortAudio look for devices again (needed after a re-plug)."""
+    sd, _ = get_sd()
+    if sd is None:
+        return
+    try:
+        sd._terminate()
+        sd._initialize()
+    except Exception as e:
+        log.info("audio device refresh failed: %s", e)
+
+
 def default_api_rank(api):
     """Prefer the lowest-delay Windows audio system."""
     order = ["Windows WASAPI", "ASIO", "Windows WDM-KS", "Core Audio", "ALSA",
@@ -291,12 +303,37 @@ class Hub:
         self.xruns = 0
         self.audio_errors = 0
         self.update_available = None     # commit message of a newer version on GitHub
+        self.update_failed = read_update_note()
         self.started_at = None
         self.sync_ms = 0
         self.detector = None
         self.lock = threading.RLock()
         self._start_link()
         self.midi = Midi(self)
+        self.reconnecting = False
+        threading.Thread(target=self._watchdog, daemon=True).start()
+
+    def _watchdog(self):
+        """If the audio drops out (interface unplugged, Windows audio reset),
+        keep trying to start it again, about once a second."""
+        while True:
+            time.sleep(1.0)
+            try:
+                with self.lock:
+                    dead = self.want_running and (
+                        self.stream is None or not self.stream.active)
+                    if not dead:
+                        if self.reconnecting:
+                            log.info("audio reconnected")
+                        self.reconnecting = False
+                        continue
+                    if not self.reconnecting:
+                        log.error("audio dropped out, reconnecting")
+                    self.reconnecting = True
+                    refresh_audio_devices()
+                    self.start()
+            except Exception:
+                log.error("watchdog: %s", traceback.format_exc())
 
     def _start_link(self):
         if self.settings["link"] and self.link is None:
@@ -362,7 +399,9 @@ class Hub:
                     last = e
                     self._close()
             self.error = f"Couldn't start audio: {last}"
-            log.error("start failed: %s", last)
+            if str(last) != getattr(self, "_last_fail", None):   # don't flood the log
+                log.error("start failed: %s", last)
+            self._last_fail = str(last)
             return False
 
     def _open(self, sd, sr, demo, inp, out, block):
@@ -381,7 +420,13 @@ class Hub:
                 y = eng.process(x[:, :2].astype(np.float32))
                 outdata[:] = y[:, :outdata.shape[1]]
             except Exception:
-                outdata[:] = 0
+                # never cut the music: if an effect fails, the mix goes
+                # straight through untouched
+                try:
+                    dry = np.clip(np.nan_to_num(x[:, :2]), -1, 1)
+                    outdata[:] = dry[:, :outdata.shape[1]]
+                except Exception:
+                    outdata[:] = 0
                 hub.audio_errors += 1
                 if hub.audio_errors == 1:      # log once, not hundreds of times a second
                     log.error("audio error: %s", traceback.format_exc())
@@ -503,7 +548,6 @@ class Hub:
         # a stream that died (e.g. interface unplugged) shows as an error
         if self.running and self.stream is not None and not self.stream.active:
             self.running = False
-            self.error = "Effects stopped because of an audio error – see Error log"
             log.error("audio stream stopped unexpectedly (device unplugged?)")
         st["problems"] = self.problems()
         if self.engine is not None:
@@ -527,11 +571,16 @@ class Hub:
         """Plain one-line messages for the status area at the top of the hub.
         Empty list = all good."""
         out = []
-        if self.error:
+        if self.want_running and not self.running:
+            out.append({"level": "error",
+                        "text": "Audio dropped out – reconnecting by itself… ("
+                                + (self.error or "waiting for the audio device") + ")"})
+        elif self.error:
             out.append({"level": "error", "text": self.error})
         elif self.running and self.audio_errors:
             out.append({"level": "error",
-                        "text": "The effects hit an audio error – see Error log"})
+                        "text": "An effect hit an error, so the music is passing straight "
+                                "through – see Error log"})
         if self.midi.error:
             out.append({"level": "warn", "text": self.midi.error})
         elif not self.midi.ports:
@@ -555,6 +604,8 @@ class Hub:
                             "text": "Serato BPM not detected – in Serato: Setup > DJ Preferences, "
                                     "turn on Sync and Snap to Beatgrid, then click Link at the "
                                     "top left (using demo tempo)"})
+        if self.update_failed:
+            out.append({"level": "warn", "text": self.update_failed})
         if self.update_available:
             out.append({"level": "info",
                         "text": f"Update available: {self.update_available} – press Update"})
@@ -780,6 +831,11 @@ def make_handler(hub, shutdown):
                     threading.Thread(target=shutdown, daemon=True).start()
                     return
                 elif p == "/api/update":
+                    if hub.running:
+                        self._send(200, {"ok": False, "restart": False, "message":
+                                         "Couldn't update: press Stop first – updating restarts "
+                                         "fxbox, which would cut the music"})
+                        return
                     msg, restart = do_update()
                     if restart:
                         hub.update_available = None
@@ -862,8 +918,109 @@ def do_update():
     if "requirements.txt" in changed.split():
         if not install_requirements("listed in the updated requirements.txt"):
             log.error("pip install after update failed")
+    # test the new version before switching to it; undo the update if it fails
+    ok, out = self_test()
+    if not ok:
+        log.error("update self-test failed, going back to %s:\n%s", old, out[-3000:])
+        git("reset", "--hard", old)
+        return ("Couldn't update: the new version failed its self-test, so fxbox "
+                "stayed on the version you had (details in the Error log)"), False
+    with open(ROLLBACK_PATH, "w") as f:
+        f.write(old)
     _, msg = git("log", "-1", "--format=%s", "HEAD")
     return f"Updated to: {msg}", True
+
+
+ROLLBACK_PATH = os.path.join(HERE, "update_rollback.txt")
+NOTE_PATH = os.path.join(HERE, "update_note.txt")
+
+
+def self_test():
+    """Run tests.py (no sound card needed) with the code now in the folder."""
+    import subprocess
+    exe = sys.executable
+    if exe.lower().endswith("pythonw.exe"):
+        alt = exe[:-len("pythonw.exe")] + "python.exe"
+        exe = alt if os.path.isfile(alt) else exe
+    try:
+        r = subprocess.run([exe, os.path.join(HERE, "tests.py")], cwd=HERE, timeout=240,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out = r.stdout.decode(errors="replace")
+        log.info("self-test (exit %s): %s", r.returncode, out[-600:])
+        return r.returncode == 0, out
+    except Exception as e:
+        return False, str(e)
+
+
+def read_update_note():
+    """A message left by a rolled-back update, shown once in the status line."""
+    try:
+        with open(NOTE_PATH, encoding="utf-8") as f:
+            note = f.read().strip()
+        os.remove(NOTE_PATH)
+        return note or None
+    except FileNotFoundError:
+        return None
+    except Exception:
+        return None
+
+
+def start_new_hub(port, phone):
+    import subprocess
+    args = [sys.executable, os.path.join(HERE, "hub.py"), "--no-browser",
+            "--port", str(port)] + (["--phone"] if phone else [])
+    return subprocess.Popen(args, cwd=HERE, close_fds=True,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def restart_after_update(port, phone):
+    """Start the updated hub and watch it. If it doesn't come up, go back to
+    the version before the update and start that instead."""
+    import urllib.request
+    proc = start_new_hub(port, phone)
+    log.info("restarting after update")
+    old = None
+    try:
+        with open(ROLLBACK_PATH) as f:
+            old = f.read().strip()
+    except Exception:
+        pass
+    t0, answered = time.time(), False
+    while True:
+        time.sleep(1.0)
+        try:
+            st = json.loads(urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/status", timeout=2).read())
+            answered = True
+            if "version" in st:
+                log.info("updated hub %s is up", st["version"])
+                try:
+                    os.remove(ROLLBACK_PATH)
+                except Exception:
+                    pass
+                return
+        except Exception:
+            pass
+        waited = time.time() - t0
+        if proc.poll() is not None or (not answered and waited > 90) or waited > 300:
+            break
+    log.error("updated hub didn't start (exit %s) – going back to %s", proc.poll(), old)
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    if old:
+        git("reset", "--hard", old)
+        with open(NOTE_PATH, "w", encoding="utf-8") as f:
+            f.write("The last update didn't start, so fxbox went back to the version "
+                    "before it. Your settings are kept. Tell Claude.")
+    try:
+        os.remove(ROLLBACK_PATH)
+    except Exception:
+        pass
+    time.sleep(1.0)
+    start_new_hub(port, phone)
 
 
 def open_app(url):
@@ -1062,15 +1219,10 @@ def main():
     except KeyboardInterrupt:
         shutdown()
     if restart:
-        # after an update: free the port, start the new hub; the open hub
-        # window reloads by itself once the new one answers
+        # after an update: free the port, start the new hub and check it comes
+        # up (rolls back if not); the open window reloads by itself
         srv.server_close()
-        import subprocess
-        args = [sys.executable, os.path.join(HERE, "hub.py"), "--no-browser",
-                "--port", str(a.port)] + (["--phone"] if a.phone else [])
-        subprocess.Popen(args, cwd=HERE, close_fds=True,
-                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        log.info("restarting after update")
+        restart_after_update(a.port, a.phone)
 
 
 if __name__ == "__main__":

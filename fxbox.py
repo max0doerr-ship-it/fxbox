@@ -85,6 +85,7 @@ VINYL_STOP_LEN = 2.0     # beats
 
 # Isolator crossover points (Hz)
 ISO_LOW, ISO_HIGH = 250.0, 2500.0
+LIMIT = 0.98             # the safety limiter only acts above this level
 
 # PANIC: press these two pads together (pads 4 and 8, the right-hand column)
 # to stop every effect at once. Indexes are 0-based.
@@ -130,6 +131,7 @@ class Controls:
         self.events = []            # one-off events: "tap", "panic"
         self.bypass = set()         # knobs PANIC switched off until they're moved
         self.panic_at = 0.0         # time of the last PANIC (for the hub)
+        self.stamps = {}            # effect name -> exact time it was last pressed / let go
         self.lock = threading.Lock()
 
     def set_page(self, p):
@@ -149,11 +151,12 @@ class Controls:
                 name = PAGES[PAGE_ORDER[self.page]][i]
                 self.owners[key] = name
                 down = {idx for (_, idx), nm in self.owners.items()}
-                if all(p in down for p in PANIC_COMBO):
+                if i in PANIC_COMBO and all(p in down for p in PANIC_COMBO):
                     self._panic_locked()
                     return
                 self.counter += 1
                 self.held[name] = self.counter
+                self.stamps[name] = time.perf_counter()
                 if name == "TAP":
                     self.events.append(("tap", time.monotonic()))
                 if name == "PANIC":
@@ -162,6 +165,7 @@ class Controls:
                 name = self.owners.pop(key, None)
                 if name and name not in self.owners.values():
                     self.held.pop(name, None)
+                    self.stamps[name] = time.perf_counter()
 
     def _panic_locked(self):
         """Stop everything. Pads still being held stay silent until they're
@@ -169,6 +173,7 @@ class Controls:
         for k in self.owners:
             self.owners[k] = None
         self.held.clear()
+        self.stamps["__panic__"] = time.perf_counter()
         self.bypass = {KNOB_NAMES.index("FILTER"), KNOB_NAMES.index("CRUSH")}
         self.panic_at = time.time()
         self.events.append(("panic", time.monotonic()))
@@ -189,6 +194,10 @@ class Controls:
     def snapshot(self):
         with self.lock:
             return dict(self.held)
+
+    def stamp_snapshot(self):
+        with self.lock:
+            return dict(self.stamps)
 
     def knob(self, i, v):
         if 0 <= i < 8:
@@ -503,6 +512,19 @@ class DJFilter:
         self.process(x, fc, q)
 
 
+def edge(a, b, n, k, fade=32):
+    """Like ramp(), but the change starts at sample k of the block (where the
+    pad was actually hit) with a short fade, instead of spread over the block."""
+    if a == b:
+        return np.full((n, 1), a, dtype=np.float32)
+    k = int(min(max(k, 0), n - 1))
+    out = np.full(n, b, dtype=np.float32)
+    out[:k] = a
+    end = min(n, k + fade)
+    out[k:end] = np.linspace(a, b, end - k, endpoint=False, dtype=np.float32)
+    return out[:, None]
+
+
 def ramp(a, b, n):
     """Per-sample linear ramp from a to b, shaped (n, 1) for stereo."""
     return np.linspace(a, b, n, endpoint=False, dtype=np.float32)[:, None]
@@ -673,6 +695,8 @@ class Engine:
         self.filt_on = False
         self.prev_pre = np.zeros((256, 2), np.float32)   # last block before filters
         self.prev_iso = np.zeros((256, 2), np.float32)
+        self.t_block = None          # when the last block was processed
+        self.limit_gain = 1.0
         self.rel = None              # release FX state
         self.was_firing = False
         self.prev = {}
@@ -757,6 +781,20 @@ class Engine:
         """x: (n, 2) float32 input (ignored in demo mode). Returns (n, 2)."""
         n = len(x)
         c = self.c
+        # Pad timing: a pad hit between the last block and this one starts at
+        # the matching sample of this block, so every hit has the same delay
+        # (one block) instead of landing anywhere from 0 to one block late.
+        now = time.perf_counter()
+        t_prev = self.t_block if self.t_block is not None else now - n / self.sr
+        span = max(1e-4, now - t_prev)
+        self.t_block = now
+        stamps = c.stamp_snapshot()
+
+        def at(*names):
+            ks = [int((stamps[nm] - t_prev) / span * n) for nm in names
+                  if nm in stamps and stamps[nm] > t_prev]
+            return min(n - 1, max(ks)) if ks else 0
+
         panic = False
         for ev, when in c.pop_events():
             if ev == "tap":
@@ -786,7 +824,7 @@ class Engine:
         build = 0.0
         if H("BUILD"):
             if "BUILD" in pressed or self.build_start is None:
-                self.build_start = self.beat
+                self.build_start = beat0 + at("BUILD") / spbs
             blen = pick(BUILD_LENS, c.k("BUILD LEN"))
             build = min(1.0, (self.beat - self.build_start) / blen)
         else:
@@ -821,7 +859,7 @@ class Engine:
                 g = np.minimum(1.0, k / F)[:, None].astype(np.float32)
                 cont = self.hist[(start + Ls + k) % self.hn]
                 loop = np.where(wrap[:, None], loop * g + cont * (1 - g), loop)
-            mix = ramp(self.roll_mix, r_target, n)
+            mix = edge(self.roll_mix, r_target, n, at("ROLL", "BUILD", *STEP_ROLL))
             sig = sig * (1 - mix) + loop * mix
         self.roll_mix = r_target
         if not L:
@@ -933,7 +971,7 @@ class Engine:
             if not self.iso_mix:
                 self.iso.prime(self.prev_iso)
             y = self.iso.process(sig, kills)
-            m = ramp(self.iso_mix, iso_target, n)
+            m = edge(self.iso_mix, iso_target, n, at("BASS KILL", "KILL LOW", "KILL MID", "KILL HIGH"))
             self.prev_iso = sig
             sig = (sig * (1 - m) + y * m).astype(np.float32)
         else:
@@ -973,8 +1011,8 @@ class Engine:
         v_target = 1.0 if (H("REVERB") or H("DUB")) else 0.0
         if build > 0:
             v_target = max(v_target, 0.6 * build)   # builds get washy
-        e_ramp = ramp(self.echo_send, e_target, n)
-        v_ramp = ramp(self.verb_send, v_target, n)
+        e_ramp = edge(self.echo_send, e_target, n, at("ECHO", "DUB", *STEP_ECHO))
+        v_ramp = edge(self.verb_send, v_target, n, at("REVERB", "DUB", "BUILD"))
         self.echo_send, self.verb_send = e_target, v_target
 
         fb = 0.15 + 0.75 * c.k("FEEDBACK")
@@ -1013,7 +1051,7 @@ class Engine:
         # when echo/reverb is held, the dry signal dips so the effect is heard
         dry_gain = dry * (1.0 - 0.5 * np.maximum(e_ramp, v_ramp) * w)
         if panic:                                # PANIC: tails fade out in one block
-            pf = ramp(1.0, 0.0, n)
+            pf = edge(1.0, 0.0, n, at("__panic__"), fade=64)
             e_out, v_out = e_out * pf, v_out * pf
             if eout is not None:
                 eout = eout * pf
@@ -1028,8 +1066,25 @@ class Engine:
             self.echo_idle = self.verb_idle = True
 
         # ---- safety limiter ----------------------------------------------------
-        out = np.tanh(out * 1.1) / 1.1
+        # Untouched unless the level would clip: then it turns down smoothly
+        # (fast attack, slow release) instead of squashing everything all the time.
         out = np.nan_to_num(out).astype(np.float32)
+        peak = float(np.max(np.abs(out))) if n else 0.0
+        want = min(1.0, LIMIT / peak) if peak > LIMIT else 1.0
+        g0 = self.limit_gain
+        if want < g0:
+            g1 = want                                      # attack: right away
+        else:
+            g1 = g0 + (1.0 - g0) * min(1.0, n / (0.08 * self.sr))   # release ~80 ms
+            g1 = min(g1, want) if want < 1.0 else g1
+            if g1 > 0.9999:
+                g1 = 1.0
+        if g0 != 1.0 or g1 != 1.0:
+            out = out * ramp(g0, g1, n)
+            if want < g0:
+                out = out * np.minimum(1.0, LIMIT / np.maximum(np.abs(out), 1e-9))   # no overs in the attack
+        self.limit_gain = g1
+        out = np.clip(out, -1.0, 1.0)
 
         self.abs += n
         self.level = max(float(np.max(np.abs(out))), self.level * 0.85)
@@ -1472,7 +1527,10 @@ def main():
         x = indata if indata is not None else np.zeros((frames, 2), np.float32)
         if x.shape[1] == 1:
             x = np.repeat(x, 2, axis=1)
-        outdata[:] = eng.process(x[:, :2].astype(np.float32))[:, :outdata.shape[1]]
+        try:
+            outdata[:] = eng.process(x[:, :2].astype(np.float32))[:, :outdata.shape[1]]
+        except Exception:                       # never cut the music
+            outdata[:] = np.clip(np.nan_to_num(x[:, :2]), -1, 1)[:, :outdata.shape[1]]
 
     def out_only(outdata, frames, t, status):
         callback(None, outdata, frames, t, status)

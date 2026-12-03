@@ -5,3 +5,5 @@ fxbox.log
 *.wav
 __pycache__/
 *.lnk
+update_rollback.txt
+update_note.txt
