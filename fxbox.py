@@ -47,12 +47,13 @@ SR = 48000            # sample rate
 BLOCK = 256           # audio block size (try 512 if it crackles)
 DEFAULT_BPM = 124.0
 
-# Set up for the original Akai LPD8 (MK1), program 1, in PAD mode:
-# pads send notes 36..43 and knobs send CC 1..8. Check yours with --monitor.
+# Set up for the Akai LPD8 MK2 on its default program 1, pads in NOTE mode:
+# pads send notes 36..43 and knobs send CC 70..77 (any MIDI channel).
+# Check yours with --monitor.
 PADS = [36, 37, 38, 39, 40, 41, 42, 43]
-KNOBS = [1, 2, 3, 4, 5, 6, 7, 8]
-# Also accepted: the LPD8 MK2's default knob CCs (70..77)
-KNOBS_ALT = [70, 71, 72, 73, 74, 75, 76, 77]
+KNOBS = [70, 71, 72, 73, 74, 75, 76, 77]
+# Also accepted: the original LPD8 (MK1)'s knob CCs (1..8)
+KNOBS_ALT = [1, 2, 3, 4, 5, 6, 7, 8]
 
 # One fixed layout, so you can play it blind while Serato has focus.
 # Pads 1-4 are the bottom row, 5-8 the top row, like the real LPD8.

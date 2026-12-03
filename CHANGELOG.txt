@@ -3,6 +3,24 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 3.6  (3 Dec 2026)  -  set up for the LPD8 MK2
+-----------------------------------------------------
+No new Python packages needed. Press Stop, then Update in fxbox.
+
+  - fxbox is now set up for the LPD8 MK2 on its default program 1:
+    pads send notes 36-43, knobs send CC 70-77. It's found by its name
+    ("LPD8 mk2") as soon as you plug it in, on any MIDI channel.
+  - Keep the MK2's pads in NOTE mode (not CC or PROG CHANGE).
+  - The test pad and the phone pad now send CC 70-77 for the knobs,
+    exactly like the MK2. The original LPD8's CC 1-8 still work too.
+  - Cheat sheet and README updated for the MK2.
+  - New self-test check for the MK2 notes and knob numbers.
+  - Pad lights: the MK2's stock firmware doesn't let a computer light
+    its pads, so fxbox can't show which effect is on. The pads still
+    light when you hit them, and you can choose their colours in Akai's
+    free LPD8 MK2 editor.
+
+
 VERSION 3.5  (3 Dec 2026)  -  safer backend
 -------------------------------------------
 No new Python packages needed. Press Stop, then Update in fxbox.

@@ -432,7 +432,7 @@ const CFG = /*CONFIG*/null || {
   pages: [["FX", ["ECHO","REVERB","ROLL","BASS KILL","ECHO OUT","BUILD","BACKSPIN","VINYL STOP"]]],
   knobs: ["FILTER","ECHO TIME","FEEDBACK","FX LEVEL","ROLL LEN","VERB SIZE","BUILD LEN","CRUSH"],
   defaults: [0.5,0.4,0.45,0.75,0.5,0.6,0.6,0.0],
-  padNotes: [36,37,38,39,40,41,42,43], knobCCs: [1,2,3,4,5,6,7,8]
+  padNotes: [36,37,38,39,40,41,42,43], knobCCs: [70,71,72,73,74,75,76,77]
 };
 const sendMidi = msg => fetch("/midi", {method: "POST", body: JSON.stringify(msg)}).catch(() => {});
 const tPadEls = [], tKnobEls = [], tHeld = new Set(), tBusy = {};

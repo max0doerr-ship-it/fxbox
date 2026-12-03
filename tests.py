@@ -155,6 +155,22 @@ def test_pad_timing():
     assert not np.allclose(y[B // 2 + 40:], 0.5, atol=1e-3)
 
 
+def test_lpd8_mapping():
+    """LPD8 MK2 defaults: pads notes 36-43, knobs CC 70-77 (MK1 CC 1-8 also work)."""
+    c = fx.Controls()
+    for i, note in enumerate(range(36, 44)):
+        fx.handle_midi(c, "note_on", note=note, velocity=100, source="lpd8")
+        assert fx.ALL_PADS[i] in c.snapshot(), note
+        fx.handle_midi(c, "note_off", note=note, source="lpd8")
+    assert c.snapshot() == {}
+    for i, cc in enumerate(range(70, 78)):
+        fx.handle_midi(c, "control_change", control=cc, value=127)
+        assert c.knobs[i] == 1.0, cc
+    for i, cc in enumerate(range(1, 9)):
+        fx.handle_midi(c, "control_change", control=cc, value=0)
+        assert c.knobs[i] == 0.0, cc
+
+
 def test_render():
     import tempfile
     path = os.path.join(tempfile.gettempdir(), "fxbox-selftest.wav")

@@ -32,7 +32,7 @@ You can close the hub window. fxbox keeps running in the background while Serato
 
 If nothing opens, double-click **`fxbox hub (show errors).bat`** instead. It keeps a window open with any error text.
 
-The **Test pad** in the hub (show or hide it with the Test pad button) and the phone page http://127.0.0.1:8765/pad are the virtual LPD8. Both send exactly the same MIDI notes and knob CCs as a real LPD8 MK1 (pads: notes 36–43, knobs: CC 1–8), through the same code, so whatever works on screen works on the hardware.
+The **Test pad** in the hub (show or hide it with the Test pad button) and the phone page http://127.0.0.1:8765/pad are the virtual LPD8. Both send exactly the same MIDI notes and knob CCs as a real LPD8 MK2 (pads: notes 36–43, knobs: CC 70–77), through the same code, so whatever works on screen works on the hardware.
 
 ## The layout
 
@@ -84,11 +84,13 @@ python fxbox.py --in 12 --out 14 --virtual
 
 If it crackles, add `--block 512`.
 
-## Real LPD8 (MK1)
+## Real LPD8 (MK2)
 
-fxbox is set up for the original LPD8 (MK1) on its default program 1. Make sure it's in **PAD** mode (not CC or PROG CHNG). Plug it in and run fxbox. It finds anything named "LPD8", and it works whichever window is in front.
+fxbox is set up for the LPD8 MK2 on its default program 1, with the pads in **NOTE** mode (not CC or PROG CHANGE). Plug it in and run fxbox. It finds anything named "LPD8", and it works whichever window is in front.
 
-If pads or knobs don't respond, run `python fxbox.py --monitor`, press them, and put the numbers you see into the `PADS` and `KNOBS` lists at the top of `fxbox.py`. The real pad and the on-screen pad work at the same time. An LPD8 MK2 works too: its knob numbers (CC 70–77) are also accepted.
+If pads or knobs don't respond, run `python fxbox.py --monitor`, press them, and put the numbers you see into the `PADS` and `KNOBS` lists at the top of `fxbox.py`. The real pad and the on-screen pad work at the same time. An original LPD8 (MK1) works too: its knob numbers (CC 1–8) are also accepted.
+
+Pad lights: the MK2's stock firmware doesn't let a computer light its pads, so fxbox can't show effects on the pads. The pads still light up when you hit them. You can pick each pad's colours in Akai's free LPD8 MK2 editor.
 
 ## Testing without a sound card
 
