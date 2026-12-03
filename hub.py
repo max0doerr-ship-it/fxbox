@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "3.3"
+VERSION = "3.4"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -100,14 +100,19 @@ def import_engine():
         return numpy, fxbox
 
 
-try:
-    np, fx = import_engine()
-except ImportError as e:
-    log.error("can't start, package missing: %s", traceback.format_exc())
-    popup(f"fxbox can't start: the Python package {getattr(e, 'name', None) or e} "
-          "is missing and couldn't be installed.\n\nDouble-click install.bat to see "
-          "why, then start fxbox again. Details are in fxbox.log.")
-    sys.exit(1)
+np = fx = None      # loaded in main(), after the window is already showing
+
+
+def load_engine():
+    global np, fx
+    try:
+        np, fx = import_engine()
+    except ImportError as e:
+        log.error("can't start, package missing: %s", traceback.format_exc())
+        popup(f"fxbox can't start: the Python package {getattr(e, 'name', None) or e} "
+              "is missing and couldn't be installed.\n\nDouble-click install.bat to see "
+              "why, then start fxbox again. Details are in fxbox.log.")
+        sys.exit(1)
 
 DEFAULTS = {
     "source": "demo",        # "demo" = built-in beat, "input" = audio interface
@@ -605,6 +610,68 @@ class Hub:
 # Web server: hub page, virtual LPD8, and the JSON they use
 # --------------------------------------------------------------------------
 
+ICON_PATH = os.path.join(HERE, "fxbox.ico")
+STATIC = ("/favicon.ico", "/icon.png", "/manifest.json")
+
+
+def static_file(p):
+    """The fxbox icon for the window and taskbar, and the app manifest."""
+    if p == "/favicon.ico":
+        with open(ICON_PATH, "rb") as f:
+            return f.read(), "image/x-icon"
+    if p == "/icon.png":
+        png = os.path.join(HERE, "icon.png")
+        with open(png, "rb") as f:
+            return f.read(), "image/png"
+    return json.dumps({
+        "name": "fxbox", "short_name": "fxbox", "start_url": "/", "display": "standalone",
+        "background_color": "#0e0f12", "theme_color": "#0e0f12",
+        "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}]}), "application/manifest+json"
+
+
+SPLASH = """<!doctype html><html><head><meta charset="utf-8"><title>fxbox</title>
+<link rel="icon" href="/favicon.ico"><style>html,body{margin:0;height:100%;background:#0e0f12;color:#eceef2;
+font:15px 'Segoe UI',system-ui,sans-serif}body{display:flex;align-items:center;justify-content:center}
+.c{text-align:center}.l{font-weight:800;letter-spacing:.14em;font-size:22px;margin:14px 0 6px}.l span{color:#ff3d5a}
+.d{color:#8b919c}.b{width:160px;height:3px;background:#25282e;border-radius:3px;margin:18px auto 0;overflow:hidden}
+.b i{display:block;height:100%;width:40%;background:#ff3d5a;border-radius:3px;animation:m 1.1s ease-in-out infinite}
+@keyframes m{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}</style></head>
+<body><div class="c"><img src="/icon.png" width="64" height="64" alt=""><div class="l">FX<span>BOX</span></div>
+<div class="d">Starting&hellip;</div><div class="b"><i></i></div></div><script>
+setInterval(async()=>{try{const r=await fetch('/api/status',{cache:'no-store'});const j=await r.json();
+if(!j.starting)location.reload()}catch(e){}},400)</script></body></html>"""
+
+
+class SplashHandler(BaseHTTPRequestHandler):
+    """Answers while fxbox is still loading, so the window can open at once."""
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        try:
+            if p in STATIC:
+                body, ctype = static_file(p)
+            elif p == "/api/status":
+                body, ctype = '{"starting": true}', "application/json"
+            else:
+                body, ctype = SPLASH, "text/html; charset=utf-8"
+        except Exception:
+            body, ctype = "", "text/plain"
+        if isinstance(body, str):
+            body = body.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        self.send_response(503)
+        self.end_headers()
+
+
 def make_handler(hub, shutdown):
     pad_path = os.path.join(HERE, "pad.html")
     hub_path = os.path.join(HERE, "hub.html")
@@ -640,7 +707,9 @@ def make_handler(hub, shutdown):
         def do_GET(self):
             p = self.path.split("?")[0]
             try:
-                if p == "/cheatsheet":
+                if p in STATIC:
+                    self._send(200, *static_file(p))
+                elif p == "/cheatsheet":
                     with open(cheat_path, "rb") as f:
                         page = f.read()
                     self._send(200, page.replace(b"/*CONFIG*/null", cheat_config),
@@ -798,8 +867,9 @@ def do_update():
 
 
 def open_app(url):
-    """Open the hub in its own app window (no tabs or address bar): Edge's
-    app mode, then Chrome's, then the normal browser."""
+    """Open fxbox in its own app window (no tabs or address bar): Edge's app
+    mode, then Chrome's, then the normal browser. The window then gets the
+    fxbox icon and name in the taskbar."""
     import subprocess
     pf = [os.environ.get(v, "") for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
     candidates = [os.path.join(b, r"Microsoft\Edge\Application\msedge.exe") for b in pf] + \
@@ -810,10 +880,109 @@ def open_app(url):
                 subprocess.Popen([exe, f"--app={url}", "--window-size=1180,940"],
                                  close_fds=True)
                 log.info("opened app window with %s", os.path.basename(exe))
+                threading.Thread(target=brand_taskbar, daemon=True).start()
                 return
             except Exception as e:
                 log.warning("couldn't open %s: %s", exe, e)
     webbrowser.open(url)
+
+
+APP_ID = "fxbox.app"
+
+
+def brand_taskbar(seconds=25):
+    """Windows only: give the fxbox window its own taskbar button with the
+    fxbox icon and name, instead of grouping it under Edge or Chrome. Pinning
+    that button ("Pin to taskbar") then starts fxbox itself, not the browser.
+    Works by setting the window's AppUserModel properties, the same way an
+    installed app does. Any failure just leaves the normal browser button."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32, shell32, ole32 = ctypes.windll.user32, ctypes.windll.shell32, ctypes.windll.ole32
+
+        class GUID(ctypes.Structure):
+            _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD),
+                        ("d", ctypes.c_ubyte * 8)]
+
+        class PROPERTYKEY(ctypes.Structure):
+            _fields_ = [("fmtid", GUID), ("pid", wintypes.DWORD)]
+
+        class PROPVARIANT(ctypes.Structure):
+            _fields_ = [("vt", wintypes.USHORT), ("r1", wintypes.USHORT), ("r2", wintypes.USHORT),
+                        ("r3", wintypes.USHORT), ("p", ctypes.c_void_p), ("p2", ctypes.c_void_p)]
+
+        def guid(text):
+            g = GUID()
+            ole32.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(g))
+            return g
+
+        ole32.CoInitialize(None)
+        iid_store = guid("{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}")
+        fmt = "{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}"        # PKEY_AppUserModel_*
+        pythonw = sys.executable
+        alt = os.path.join(os.path.dirname(pythonw), "pythonw.exe")
+        if os.path.isfile(alt):
+            pythonw = alt
+        props = [  # relaunch details first, the ID last (Windows reads them together)
+            (2, f'"{pythonw}" "{os.path.join(HERE, "hub.py")}"'),   # RelaunchCommand
+            (3, f"{ICON_PATH},0"),                                  # RelaunchIconResource
+            (4, "fxbox"),                                           # RelaunchDisplayNameResource
+            (5, APP_ID),                                            # ID
+        ]
+        SetValue = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p,
+                                      ctypes.POINTER(PROPERTYKEY), ctypes.POINTER(PROPVARIANT))
+        Commit = ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p)
+        Release = ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)
+
+        def tag(hwnd):
+            store = ctypes.c_void_p()
+            shell32.SHGetPropertyStoreForWindow(wintypes.HWND(hwnd), ctypes.byref(iid_store),
+                                                ctypes.byref(store))
+            if not store:
+                return False
+            vt = ctypes.cast(store, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+            keep = []
+            for pid, text in props:
+                buf = ctypes.create_unicode_buffer(text)
+                keep.append(buf)
+                key = PROPERTYKEY(guid(fmt), pid)
+                val = PROPVARIANT(31, 0, 0, 0, ctypes.cast(buf, ctypes.c_void_p), None)  # VT_LPWSTR
+                SetValue(vt[6])(store, ctypes.byref(key), ctypes.byref(val))
+            Commit(vt[7])(store)
+            Release(vt[2])(store)
+            return True
+
+        done = set()
+        EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def each(hwnd, _):
+            if hwnd in done or not user32.IsWindowVisible(hwnd):
+                return True
+            title = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, title, 256)
+            if title.value.lower().startswith("fxbox"):
+                cls = ctypes.create_unicode_buffer(64)
+                user32.GetClassNameW(hwnd, cls, 64)
+                if cls.value.startswith("Chrome_WidgetWin"):
+                    try:
+                        if tag(hwnd):
+                            done.add(hwnd)
+                            log.info("taskbar: fxbox window tagged")
+                    except Exception as e:
+                        log.info("taskbar tag failed: %s", e)
+                        done.add(hwnd)
+            return True
+
+        cb = EnumProc(each)
+        end = time.time() + seconds
+        while time.time() < end:
+            user32.EnumWindows(cb, 0)
+            time.sleep(0.5)
+    except Exception as e:
+        log.info("taskbar branding skipped: %s", e)
 
 
 def already_running(port):
@@ -851,8 +1020,22 @@ def main():
             popup(msg)
         return
 
+    # Open the window straight away with a "Starting…" screen, then load the
+    # heavy audio libraries (the first start after a reboot can take a while).
+    srv = ThreadingHTTPServer(("0.0.0.0" if a.phone else "127.0.0.1", a.port), SplashHandler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    if not a.no_browser:
+        open_app(url)
+    t0 = time.time()
+    load_engine()
+    # audio gets the CPU quickly: switch threads more often, and keep Python's
+    # garbage collector from pausing in the middle of an audio block
+    sys.setswitchinterval(0.001)
+    import gc
+    gc.collect()
+    gc.freeze()
     hub = Hub()
-    srv = ThreadingHTTPServer(("0.0.0.0" if a.phone else "127.0.0.1", a.port), None)
     done = threading.Event()
     restart = []
 
@@ -866,15 +1049,12 @@ def main():
         done.set()
 
     srv.RequestHandlerClass = make_handler(hub, shutdown)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    log.info("hub %s running at %s", VERSION, url)
+    log.info("hub %s running at %s (ready in %.1f s)", VERSION, url, time.time() - t0)
     print(f"fxbox hub running at {url}  (close it from the hub's Quit button)")
     if a.phone:
         print(f"Virtual LPD8 on your phone: http://{fx.lan_ip()}:{a.port}/pad")
     if hub.settings["autostart"]:
         hub.start()
-    if not a.no_browser:
-        open_app(url)
     threading.Thread(target=check_for_update, args=(hub,), daemon=True).start()
     try:
         while not done.is_set():

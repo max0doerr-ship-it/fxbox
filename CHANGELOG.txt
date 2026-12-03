@@ -3,6 +3,53 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 3.4  (3 Dec 2026)  -  looks, speed, house-ready BUILD and ECHO OUT
+--------------------------------------------------------------------------
+No new Python packages needed. Press Update in fxbox to get it.
+
+Taskbar icon
+  - The fxbox window now has its own taskbar button with the fxbox icon
+    and name, instead of sitting under Edge or Chrome.
+  - Right-click that button and choose "Pin to taskbar": the pinned
+    fxbox icon starts fxbox itself.
+
+Cleaner look
+  - Tidier layout: tempo, sync, LPD8 and audio at the top, then the test
+    pad, then live pads/knobs and MIDI on the left, audio setup on the
+    right. Consistent spacing, buttons and type, and a Cheat sheet
+    button next to Start.
+
+Faster and lighter
+  - The window opens straight away with a "Starting..." screen while the
+    audio libraries load, instead of nothing happening for a while.
+  - About half the CPU per audio block: echo, reverb, the filter and the
+    bass kill now switch themselves off when they're not doing anything
+    (and warm up before switching back on, so no clicks).
+  - Fewer audio glitches: the audio gets the CPU sooner, and Python's
+    memory clean-up can't pause in the middle of an audio block as much.
+  - The beat finder uses about a third of the CPU it did.
+  - The app window updates only what changed, and slows its updates down
+    when it's minimised.
+
+BUILD, made for house (pad 6)
+  - Now a roll that keeps getting shorter: 1 beat, 1/2, 1/4, 1/8, then
+    1/16 at the end, with the rising filter, reverb and a softer riser.
+  - Let go and everything stops dead, including the reverb, for a clean
+    drop.
+  - BUILD LEN (knob 7) is now in bars to match house phrasing: 2, 4, 8 or
+    16 bars. It starts at 8 bars.
+
+ECHO OUT, made for house (pad 5)
+  - The echoes thin out on every repeat (less bass each time), so they
+    don't muddy the kick of the next track, and the tail fades away over
+    about 4 beats.
+
+Left alone on purpose
+  - No Space-style filter and no echo or reverb tweaks: the GRV6 and
+    Serato already do filter, echo and reverb, so fxbox doesn't
+    duplicate them.
+
+
 VERSION 3.3  (3 Dec 2026)  -  tighter sync, better sound, panic, cheat sheet
 --------------------------------------------------------------------------
 No new Python packages needed. Press Update in the hub to get it.

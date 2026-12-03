@@ -46,7 +46,7 @@ One fixed layout, so you can play it blind while Serato stays in focus. The LPD8
 
 - **ECHO / REVERB:** tails keep ringing after you let go.
 - **ROLL:** repeats a slice that starts on the beat, so it always loops in time.
-- **BUILD:** riser and rising filter. Let go to drop.
+- **BUILD:** a roll that keeps getting shorter (1 beat down to 1/16), with a rising filter, reverb and riser. Let go and it all stops dead for the drop.
 - **ECHO OUT, BACKSPIN, VINYL STOP:** wait for the next beat, then fire. The track stays off until you let go and comes straight back when you do.
 - **PANIC: pads 4 + 8 together.** Stops every effect at once (tails included). FILTER and CRUSH switch off until you turn them again.
 
@@ -62,7 +62,7 @@ The **Cheat sheet** button in the hub shows all of this on one page you can prin
 | 4 FX LEVEL | how loud the effects are |
 | 5 ROLL LEN | 1/16 to 1 beat |
 | 6 VERB SIZE | room size |
-| 7 BUILD LEN | 2 to 32 beats |
+| 7 BUILD LEN | 2, 4, 8 or 16 bars (starts at 8) |
 | 8 CRUSH | all the way left is off, turn up for lo-fi crunch |
 
 ## Staying in time with Serato

@@ -3,109 +3,155 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>fxbox hub</title>
+<title>fxbox</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0e0f12">
 <style>
   :root {
-    --bg: #111215; --card: #1c1e23; --edge: #2a2d34; --text: #e8e9ec; --dim: #8a8f99;
-    --red: #ff3d5a; --amber: #ffb020; --green: #3ddc84; --blue: #39a8ff; --field: #24272d;
+    --bg: #0e0f12; --card: #16181c; --card2: #1b1d22; --edge: #25282e; --edge2: #31353d;
+    --text: #eceef2; --dim: #8b919c; --faint: #5d636e;
+    --red: #ff3d5a; --amber: #ffb020; --green: #3ddc84; --blue: #4aa8ff; --field: #1f2227;
+    --r: 14px;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
-    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; }
-  header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
-  .logo { font-weight: 800; letter-spacing: .12em; font-size: 20px; }
+    font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased; }
+  ::selection { background: rgba(255,61,90,.35); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px 36px; }
+
+  /* top bar */
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px;
+    padding: 14px 0; margin-bottom: 4px; background: linear-gradient(var(--bg) 75%, rgba(14,15,18,0)); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 30px; height: 30px; display: block; }
+  .logo { font-weight: 800; letter-spacing: .14em; font-size: 18px; }
   .logo span { color: var(--red); }
-  .ver { color: var(--dim); font-size: 12px; }
+  .ver { color: var(--faint); font-size: 11px; font-weight: 600; border: 1px solid var(--edge2); border-radius: 20px; padding: 1px 8px; }
   .spacer { flex: 1; }
-  button, select { font: inherit; color: var(--text); }
-  .btn { background: var(--field); border: 1px solid #3a3d45; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
-  .btn:hover { border-color: #555a64; }
-  .btn.big { font-size: 16px; font-weight: 700; padding: 12px 26px; border-radius: 10px; min-width: 150px; }
-  .btn.go { background: var(--green); border-color: var(--green); color: #04140a; }
-  .btn.stop { background: var(--red); border-color: var(--red); color: #fff; }
-  .btn:disabled { opacity: .5; cursor: default; }
-  .state { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #555; }
+  .state { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--dim);
+    background: var(--card); border: 1px solid var(--edge); border-radius: 20px; padding: 5px 12px 5px 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
   .dot.on { background: var(--green); box-shadow: 0 0 10px var(--green); }
   .dot.warn { background: var(--amber); }
   .dot.err { background: var(--red); }
-  .status { background: var(--card); border: 1px solid var(--edge); border-radius: 10px; padding: 8px 14px; margin-bottom: 16px; }
-  .status div { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
-  .status i { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; position: relative; top: 1px; }
+
+  button, select, input { font: inherit; color: var(--text); }
+  .btn { background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; height: 36px; padding: 0 14px;
+    cursor: pointer; font-weight: 600; font-size: 13px; transition: border-color .12s, background .12s; }
+  .btn:hover { border-color: #4a4f59; background: #252830; }
+  .btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .btn.big { height: 40px; font-size: 15px; font-weight: 700; padding: 0 22px; border-radius: 10px; min-width: 120px; }
+  .btn.go { background: var(--green); border-color: var(--green); color: #04140a; }
+  .btn.go:hover { background: #5be59a; }
+  .btn.stop { background: var(--red); border-color: var(--red); color: #fff; }
+  .btn.stop:hover { background: #ff5a72; }
+  .btn.ghost { background: transparent; }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  /* status */
+  .status { background: var(--card); border: 1px solid var(--edge); border-radius: var(--r); padding: 8px 16px; margin-bottom: 16px; }
+  .status div { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; font-size: 13px; }
+  .status i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; position: relative; top: 0; }
   .status .ok i { background: var(--green); } .status .ok { color: var(--green); font-weight: 600; }
   .status .warn i { background: var(--amber); } .status .warn { color: #ffd68a; }
   .status .error i { background: var(--red); } .status .error { color: #ffb3bf; font-weight: 600; }
   .status .info i { background: var(--blue); } .status .info { color: #a9d6ff; }
-  .status.down { border-color: rgba(255,61,90,.6); background: rgba(255,61,90,.12); }
-  .tpad { display: grid; grid-template-columns: 1.1fr 1fr; gap: 22px; }
-  .tpads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; touch-action: none; user-select: none; }
-  .tpads div { aspect-ratio: 1.4; border-radius: 9px; background: #2b2e35; border: 1px solid #3a3d45; padding: 6px 8px;
-    display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; }
-  .tpads .n { font-size: 10px; color: var(--dim); } .tpads .l { font-size: 12px; font-weight: 700; color: var(--red); }
-  .tpads div.on { background: var(--red); box-shadow: 0 0 18px rgba(255,61,90,.55); border-color: var(--red); }
-  .tpads div.on .l, .tpads div.on .n { color: #fff; }
-  .tknobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 12px; align-content: start; }
-  .tknobs label { font-size: 11px; color: var(--dim); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tknobs input { width: 100%; accent-color: var(--amber); }
-  @media (max-width: 860px) { .tpad { grid-template-columns: 1fr; } }
-  .panicbtn { margin-top: 10px; width: 100%; background: #3a1018; border: 1px solid var(--red); color: #ffb3bf;
-    border-radius: 9px; padding: 9px; font-weight: 800; letter-spacing: .1em; cursor: pointer; user-select: none; touch-action: none; }
-  .panicbtn.on { background: var(--red); color: #fff; }
-  .flash { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--red); color: #fff;
-    font-weight: 800; letter-spacing: .1em; padding: 10px 22px; border-radius: 10px; box-shadow: 0 8px 30px rgba(255,61,90,.5);
-    opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 9; }
-  .flash.show { opacity: 1; }
-  .tempoctl { display: flex; gap: 5px; margin-top: 8px; }
-  .btn.sm { padding: 4px 8px; font-size: 11px; font-weight: 700; border-radius: 6px; }
-  .btn.sm.sel { background: var(--amber); border-color: var(--amber); color: #1a1200; }
-  .tempoctl input { width: 64px; background: var(--field); border: 1px solid #3a3d45; border-radius: 6px; color: var(--text); padding: 3px 6px; font: 12px ui-monospace, Consolas, monospace; }
-  input[type=range].nudge { width: 100%; accent-color: var(--blue); }
+  .status.down { border-color: rgba(255,61,90,.6); background: rgba(255,61,90,.1); }
+
+  /* layout */
   .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
-  .card { background: var(--card); border: 1px solid var(--edge); border-radius: 14px; padding: 16px 18px; min-width: 0; }
-  .card h2 { margin: 0 0 12px; font-size: 12px; letter-spacing: .12em; color: var(--dim); font-weight: 700; }
+  .card { background: var(--card); border: 1px solid var(--edge); border-radius: var(--r); padding: 18px 20px; min-width: 0; }
+  .card h2 { margin: 0 0 14px; font-size: 11px; letter-spacing: .14em; color: var(--dim); font-weight: 700; text-transform: uppercase;
+    display: flex; align-items: baseline; gap: 10px; }
+  .card h2 small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--faint); font-size: 12px; }
   .c4 { grid-column: span 4; } .c5 { grid-column: span 5; } .c6 { grid-column: span 6; }
   .c7 { grid-column: span 7; } .c8 { grid-column: span 8; } .c12 { grid-column: span 12; }
+  .stack { display: grid; gap: 16px; align-content: start; }
+
+  /* now tiles */
   .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  .tile { background: #15171b; border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px; min-width: 0; }
-  .tile .k { font-size: 11px; color: var(--dim); letter-spacing: .08em; }
-  .tile .v { font-size: 22px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile { background: var(--card2); border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  .tile .k { font-size: 10.5px; color: var(--dim); letter-spacing: .12em; font-weight: 700; }
+  .tile .v { font-size: 24px; font-weight: 700; font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .tile .s { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bpm { color: var(--amber); }
   .beats { display: flex; gap: 5px; margin-top: 6px; }
-  .beats i { width: 10px; height: 10px; border-radius: 50%; background: #333; }
-  .beats i.on { background: var(--amber); }
-  .meter { height: 8px; background: #222; border-radius: 4px; overflow: hidden; margin-top: 10px; }
+  .beats i { width: 10px; height: 10px; border-radius: 50%; background: #2c2f36; transition: background .05s; }
+  .beats i.on { background: var(--amber); box-shadow: 0 0 8px rgba(255,176,32,.6); }
+  .meter { height: 6px; background: #202329; border-radius: 4px; overflow: hidden; margin-top: 14px; }
   .meter b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red)); transition: width .08s; }
-  .row { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
-  .row label { color: var(--dim); font-size: 13px; }
-  select { width: 100%; background: var(--field); border: 1px solid #3a3d45; border-radius: 8px; padding: 8px 10px; }
-  .seg { display: flex; background: var(--field); border: 1px solid #3a3d45; border-radius: 8px; padding: 3px; gap: 3px; }
-  .seg button { flex: 1; background: none; border: 0; border-radius: 6px; padding: 6px 8px; cursor: pointer; color: var(--dim); font-weight: 600; }
-  .seg button.sel { background: #3a3e47; color: var(--text); }
-  .note { color: var(--dim); font-size: 12px; margin-top: 4px; }
-  .check { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; margin-top: 6px; }
+  .tempoctl { display: flex; gap: 6px; margin-top: 10px; }
+  .btn.sm { height: 26px; padding: 0 9px; font-size: 11px; font-weight: 700; border-radius: 7px; letter-spacing: .04em; }
+  .btn.sm.sel { background: var(--amber); border-color: var(--amber); color: #1a1200; }
+  .tempoctl input { width: 66px; height: 26px; background: var(--field); border: 1px solid var(--edge2); border-radius: 7px; padding: 0 7px;
+    font: 12px "Cascadia Mono", ui-monospace, Consolas, monospace; }
+
+  /* test pad */
+  .tpad { display: grid; grid-template-columns: 1.1fr 1fr; gap: 26px; }
+  .tpads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; touch-action: none; user-select: none; }
+  .tpads div { aspect-ratio: 1.35; border-radius: 10px; background: linear-gradient(#2a2d34, #25282e); border: 1px solid var(--edge2); padding: 7px 9px;
+    display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: background .05s, box-shadow .05s; }
+  .tpads div:hover { border-color: #4a4f59; }
+  .tpads .n { font-size: 10px; color: var(--faint); font-weight: 600; } .tpads .l { font-size: 12px; font-weight: 800; color: var(--red); letter-spacing: .03em; }
+  .tpads div.on { background: var(--red); box-shadow: 0 0 20px rgba(255,61,90,.5); border-color: var(--red); }
+  .tpads div.on .l, .tpads div.on .n { color: #fff; }
+  .tknobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 14px; align-content: start; }
+  .tknobs label { font-size: 11px; color: var(--dim); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .tknobs input { width: 100%; accent-color: var(--amber); }
+  .panicbtn { margin-top: 10px; width: 100%; height: 38px; background: rgba(255,61,90,.1); border: 1px solid rgba(255,61,90,.7); color: #ffb3bf;
+    border-radius: 10px; font-weight: 800; letter-spacing: .12em; font-size: 12px; cursor: pointer; user-select: none; touch-action: none; }
+  .panicbtn:hover { background: rgba(255,61,90,.18); }
+  .panicbtn.on { background: var(--red); color: #fff; }
+  .flash { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--red); color: #fff;
+    font-weight: 800; letter-spacing: .12em; padding: 10px 22px; border-radius: 10px; box-shadow: 0 8px 30px rgba(255,61,90,.5);
+    opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 9; }
+  .flash.show { opacity: 1; }
+
+  /* live pads & knobs */
   .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .pad { border-radius: 7px; background: #2b2e35; border: 1px solid #3a3d45; padding: 6px 7px; font-size: 11px; font-weight: 700; letter-spacing: .03em; min-height: 40px; display: flex; align-items: flex-end; color: var(--red); }
-  .pad.on { background: var(--red); color: #fff; box-shadow: 0 0 14px rgba(255,61,90,.55); }
-  .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
-  .knob { background: #15171b; border: 1px solid var(--edge); border-radius: 7px; padding: 5px 7px; min-width: 0; }
-  .knob .k { font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .knob .v { font-size: 12px; font-family: ui-monospace, Consolas, monospace; color: var(--amber); white-space: nowrap; }
-  .knob .bar { height: 3px; background: #2a2d34; border-radius: 2px; margin-top: 4px; }
+  .pad { border-radius: 8px; background: var(--card2); border: 1px solid var(--edge); padding: 6px 8px; font-size: 11px; font-weight: 700;
+    letter-spacing: .03em; min-height: 42px; display: flex; align-items: flex-end; color: var(--red); }
+  .pad.on { background: var(--red); color: #fff; box-shadow: 0 0 14px rgba(255,61,90,.5); border-color: var(--red); }
+  .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
+  .knob { background: var(--card2); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; min-width: 0; }
+  .knob .k { font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .knob .v { font-size: 12px; font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; color: var(--amber); white-space: nowrap; }
+  .knob .bar { height: 3px; background: #2a2d34; border-radius: 2px; margin-top: 5px; }
   .knob .bar b { display: block; height: 100%; background: var(--amber); border-radius: 2px; }
-  .log { font: 12px/1.6 ui-monospace, Consolas, monospace; max-height: 230px; overflow: auto; }
-  .log div { display: flex; gap: 10px; white-space: nowrap; }
-  .log .src { width: 70px; flex-shrink: 0; color: var(--blue); }
+
+  /* MIDI log */
+  .log { font: 12px/1.7 "Cascadia Mono", ui-monospace, Consolas, monospace; height: 196px; overflow: auto; }
+  .log div { display: flex; gap: 12px; white-space: nowrap; border-bottom: 1px solid #1d2025; }
+  .log .src { width: 64px; flex-shrink: 0; color: var(--blue); }
   .log .src.LPD8 { color: var(--green); }
-  .log .t { color: var(--dim); min-width: 92px; flex-shrink: 0; }
+  .log .t { color: var(--faint); min-width: 86px; flex-shrink: 0; }
   .empty { color: var(--dim); font-size: 13px; }
-  .links { display: flex; gap: 10px; flex-wrap: wrap; }
-  pre.text { white-space: pre-wrap; font: 12px/1.5 ui-monospace, Consolas, monospace; color: #c9ccd3; max-height: 340px; overflow: auto; margin: 0; }
-  .hidden { display: none; }
-  @media (max-width: 860px) {
+
+  /* settings */
+  .row { display: grid; grid-template-columns: 104px 1fr; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+  .row label { color: var(--dim); font-size: 13px; }
+  select { width: 100%; height: 36px; background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; padding: 0 10px; }
+  .seg { display: flex; background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; height: 28px; background: none; border: 0; border-radius: 6px; cursor: pointer; color: var(--dim); font-weight: 600; font-size: 13px; }
+  .seg button.sel { background: #343843; color: var(--text); }
+  .note { color: var(--dim); font-size: 12px; margin-top: 4px; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; margin-top: 10px; }
+  .check input { accent-color: var(--green); }
+  input[type=range].nudge { width: 100%; accent-color: var(--blue); }
+  hr.sep { border: 0; border-top: 1px solid var(--edge); margin: 14px 0; }
+
+  .links { display: flex; gap: 8px; flex-wrap: wrap; }
+  pre.text { white-space: pre-wrap; font: 12px/1.55 "Cascadia Mono", ui-monospace, Consolas, monospace; color: #c9ccd3; max-height: 360px; overflow: auto; margin: 0; }
+  .hidden { display: none !important; }
+  @media (max-width: 900px) {
     .c4, .c5, .c6, .c7, .c8 { grid-column: span 12; }
     .tiles { grid-template-columns: repeat(2, 1fr); }
+    .tpad { grid-template-columns: 1fr; }
+    header .cheat { display: none; }
   }
 </style>
 </head>
@@ -113,27 +159,23 @@
 <div class="flash" id="flash">PANIC · ALL EFFECTS OFF</div>
 <div class="wrap">
   <header>
-    <div class="logo">FX<span>BOX</span> <span class="ver" id="ver"></span></div>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="#1b1d22" stroke="#31353d"/>
+        <g fill="#7a2337"><rect x="6" y="8" width="4" height="6" rx="1.3"/><rect x="11.3" y="8" width="4" height="6" rx="1.3"/><rect x="16.6" y="8" width="4" height="6" rx="1.3"/><rect x="21.9" y="8" width="4" height="6" rx="1.3"/></g>
+        <g fill="#ff3d5a"><rect x="6" y="17" width="4" height="7" rx="1.3"/><rect x="11.3" y="17" width="4" height="7" rx="1.3"/><rect x="16.6" y="17" width="4" height="7" rx="1.3"/><rect x="21.9" y="17" width="4" height="7" rx="1.3"/></g></svg>
+      <div class="logo">FX<span>BOX</span></div>
+      <span class="ver" id="ver"></span>
+    </div>
     <div class="state"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
     <div class="spacer"></div>
+    <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
     <button class="btn big go" id="power">Start</button>
   </header>
 
-  <div class="status" id="status"><div class="warn"><i></i><span>Connecting to the fxbox hub…</span></div></div>
+  <div class="status" id="status"><div class="warn"><i></i><span>Connecting to fxbox…</span></div></div>
 
   <div class="grid">
-    <section class="card c12" id="testCard">
-      <h2>TEST PAD <span style="font-weight:400;letter-spacing:0">· a virtual LPD8: sends exactly the same MIDI as the real one</span></h2>
-      <div class="tpad">
-        <div><div class="tpads" id="tpads"></div>
-          <button class="panicbtn" id="tpanic">PANIC · pads 4 + 8 together</button></div>
-        <div class="tknobs" id="tknobs"></div>
-      </div>
-      <div class="note">Pads: hold with the mouse, or keys 1–8. Knobs: drag the sliders. Double-click a slider to reset it. PANIC presses pads 4 and 8 together, just like you would on the LPD8 (or press keys 4 and 8).</div>
-    </section>
-
     <section class="card c12">
-      <h2>NOW</h2>
       <div class="tiles">
         <div class="tile"><div class="k">TEMPO</div><div class="v bpm" id="bpm">—</div>
           <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
@@ -150,54 +192,65 @@
       <div class="note" id="info"></div>
     </section>
 
-    <section class="card c5">
-      <h2>PADS &amp; KNOBS</h2>
-      <div class="pads" id="pads"></div>
-      <div class="knobs" id="knobs"></div>
-    </section>
-
-    <section class="card c7">
-      <h2>MIDI COMING IN</h2>
-      <div class="log" id="log"><div class="empty">Press a pad on the LPD8 or the virtual LPD8 and it shows up here.</div></div>
-    </section>
-
-    <section class="card c7">
-      <h2>AUDIO SETUP</h2>
-      <div class="row"><label>Sound source</label>
-        <div class="seg" id="source">
-          <button data-v="demo">Demo beat</button>
-          <button data-v="input">Audio interface</button>
-        </div></div>
-      <div class="row" id="inRow"><label>Input</label><select id="input"></select></div>
-      <div class="row"><label>Output</label><select id="output"></select></div>
-      <div class="row"><label>Buffer</label><select id="block">
-        <option value="128">128 (lowest delay)</option>
-        <option value="256">256 (recommended)</option>
-        <option value="512">512 (if it crackles)</option>
-        <option value="1024">1024 (safest)</option></select></div>
-      <div class="note">Changes apply straight away. Pick the <b>Windows WASAPI</b> versions of your devices for the lowest delay. For your real mix, the input is the interface the GRV6 master out is plugged into.</div>
-      <label class="check"><input type="checkbox" id="autostart"> Start the effects as soon as the hub opens</label>
-      <div class="row" style="margin-top:12px"><label>Sync nudge</label>
-        <div><input type="range" class="nudge" id="nudge" min="-80" max="80" step="5">
-          <div class="note" id="nudgeTxt"></div></div></div>
-      <div class="note">fxbox already corrects for the audio delay. If echoes or rolls still sound a touch early or late against Serato, slide this (double-click to reset).</div>
-    </section>
-
-    <section class="card c5">
-      <h2>OPEN</h2>
-      <div class="links">
-        <button class="btn" id="cheat"><b>Cheat sheet</b></button>
-        <button class="btn" id="toggleTest">Hide test pad</button>
-        <button class="btn" id="showLog">Changelog</button>
-        <button class="btn" id="showErr">Error log</button>
-        <button class="btn" id="rescan">Find LPD8</button>
+    <section class="card c12" id="testCard">
+      <h2>Test pad <small>a virtual LPD8 that sends exactly the same MIDI as the real one</small></h2>
+      <div class="tpad">
+        <div><div class="tpads" id="tpads"></div>
+          <button class="panicbtn" id="tpanic">PANIC · PADS 4 + 8 TOGETHER</button></div>
+        <div class="tknobs" id="tknobs"></div>
       </div>
-      <div class="note" style="margin-top:12px">You can close this tab. fxbox keeps running in the background while Serato is in focus. Open the hub again with the <b>fxbox</b> icon on your desktop.</div>
-      <div class="links" style="margin-top:14px"><button class="btn" id="update">Update</button><button class="btn" id="quit">Quit fxbox</button></div>
+      <div class="note" style="margin-top:12px">Hold pads with the mouse or keys 1–8. Drag the knob sliders; double-click one to reset it. PANIC presses pads 4 and 8 together, like on the LPD8.</div>
     </section>
+
+    <div class="c7 stack">
+      <section class="card">
+        <h2>Pads &amp; knobs <small>live, from the LPD8 and the test pad</small></h2>
+        <div class="pads" id="pads"></div>
+        <div class="knobs" id="knobs"></div>
+      </section>
+      <section class="card">
+        <h2>MIDI coming in</h2>
+        <div class="log" id="log"><div class="empty" style="border:0">Press a pad on the LPD8 or the test pad and it shows up here.</div></div>
+      </section>
+    </div>
+
+    <div class="c5 stack">
+      <section class="card">
+        <h2>Audio setup</h2>
+        <div class="row"><label>Sound source</label>
+          <div class="seg" id="source">
+            <button data-v="demo">Demo beat</button>
+            <button data-v="input">Audio interface</button>
+          </div></div>
+        <div class="row" id="inRow"><label>Input</label><select id="input"></select></div>
+        <div class="row"><label>Output</label><select id="output"></select></div>
+        <div class="row"><label>Buffer</label><select id="block">
+          <option value="128">128 (lowest delay)</option>
+          <option value="256">256 (recommended)</option>
+          <option value="512">512 (if it crackles)</option>
+          <option value="1024">1024 (safest)</option></select></div>
+        <div class="row"><label>Sync nudge</label>
+          <div><input type="range" class="nudge" id="nudge" min="-80" max="80" step="5">
+            <div class="note" id="nudgeTxt"></div></div></div>
+        <div class="note">Changes apply straight away. Pick the <b>Windows WASAPI</b> versions of your devices for the lowest delay. Only touch Sync nudge if effects feel a touch early or late against Serato (double-click it to reset).</div>
+        <label class="check"><input type="checkbox" id="autostart"> Start the effects as soon as fxbox opens</label>
+      </section>
+      <section class="card">
+        <h2>More</h2>
+        <div class="links">
+          <button class="btn" id="toggleTest">Hide test pad</button>
+          <button class="btn" id="showLog">Changelog</button>
+          <button class="btn" id="showErr">Error log</button>
+          <button class="btn" id="rescan">Find LPD8</button>
+        </div>
+        <hr class="sep">
+        <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="quit">Quit fxbox</button></div>
+        <div class="note" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.</div>
+      </section>
+    </div>
 
     <section class="card c12 hidden" id="textCard">
-      <h2 id="textTitle">CHANGELOG</h2>
+      <h2 id="textTitle">Changelog</h2>
       <pre class="text" id="text"></pre>
     </section>
   </div>
@@ -205,7 +258,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let S = null, devices = [], busy = false, devErr = "", updMsg = null, nudgeBusy = 0, lastPanic = null;
+let S = null, devices = [], busy = false, devErr = "", updMsg = null, nudgeBusy = 0, lastPanic = null, lastLogKey = "";
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {cache: "no-store"} :
@@ -313,7 +366,9 @@ function render() {
   });
 
   // MIDI log
-  if (m.log.length) {
+  const logKey = m.log.length ? m.log[0].t + m.log[0].msg + m.log.length : "";
+  if (m.log.length && logKey !== lastLogKey) {
+    lastLogKey = logKey;
     $("log").innerHTML = m.log.map(e =>
       `<div><span class="t">${fmtTime(e.t)}</span><span class="src ${e.src}">${e.src}</span><span>${e.msg}</span></div>`).join("");
   }
@@ -339,14 +394,15 @@ function render() {
 async function poll() {
   try {
     const s = await api("/api/status");
+    if (s.starting) { location.reload(); return; }
     const first = !S; S = s;
     if (first) { await loadDevices(); }
     render();
   } catch (e) {
     $("dot").className = "dot err"; $("stateText").textContent = "fxbox isn't running";
-    showStatus([{level: "error", text: "fxbox hub isn't running – start it from the fxbox icon on your desktop"}], true);
+    showStatus([{level: "error", text: "fxbox isn't running – start it from the fxbox icon"}], true);
   }
-  setTimeout(poll, 250);
+  setTimeout(poll, document.hidden ? 2000 : 250);   // lighter when minimised
 }
 
 async function act(path, body = {}) {
@@ -375,7 +431,7 @@ $("rescan").onclick = async () => { await act("/api/rescan"); await loadDevices(
 const CFG = /*CONFIG*/null || {
   pages: [["FX", ["ECHO","REVERB","ROLL","BASS KILL","ECHO OUT","BUILD","BACKSPIN","VINYL STOP"]]],
   knobs: ["FILTER","ECHO TIME","FEEDBACK","FX LEVEL","ROLL LEN","VERB SIZE","BUILD LEN","CRUSH"],
-  defaults: [0.5,0.4,0.45,0.75,0.5,0.6,0.45,0.0],
+  defaults: [0.5,0.4,0.45,0.75,0.5,0.6,0.6,0.0],
   padNotes: [36,37,38,39,40,41,42,43], knobCCs: [1,2,3,4,5,6,7,8]
 };
 const sendMidi = msg => fetch("/midi", {method: "POST", body: JSON.stringify(msg)}).catch(() => {});

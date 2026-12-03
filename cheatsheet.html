@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>fxbox cheat sheet</title>
+<link rel="icon" href="/favicon.ico">
 <style>
   :root { --ink: #15161a; --dim: #5d626c; --line: #d6d8dd; --red: #e0203d; --amber: #c77a00; --paper: #fff; --bg: #e9eaed; }
   * { box-sizing: border-box; }
@@ -104,8 +105,8 @@ const PAD_HELP = {
   "REVERB": "Big wash of reverb. Tails ring on.",
   "ROLL": "Repeats a slice on the beat. Length from knob 5.",
   "BASS KILL": "Takes the bass out while held.",
-  "ECHO OUT": "On the next beat: track drops out into echoes.",
-  "BUILD": "Riser and rising filter. Let go to drop.",
+  "ECHO OUT": "On the next beat: track drops into echoes that thin out and fade over 4 beats.",
+  "BUILD": "Roll that keeps getting shorter, rising filter and reverb. Let go to drop.",
   "BACKSPIN": "On the next beat: spins the record back.",
   "VINYL STOP": "On the next beat: turntable powers down."
 };
@@ -116,7 +117,7 @@ const KNOB_HELP = {
   "FX LEVEL": ["how loud the effects are", ""],
   "ROLL LEN": ["1/16 to 1 beat", ""],
   "VERB SIZE": ["room size", ""],
-  "BUILD LEN": ["2 to 32 beats", ""],
+  "BUILD LEN": ["2, 4, 8 or 16 bars", ""],
   "CRUSH": ["left: off", "turn up for lo-fi"]
 };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };

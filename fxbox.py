@@ -65,12 +65,12 @@ ALL_PADS = PAGES["FX"]
 
 KNOB_NAMES = ["FILTER", "ECHO TIME", "FEEDBACK", "FX LEVEL",
               "ROLL LEN", "VERB SIZE", "BUILD LEN", "CRUSH"]
-KNOB_DEFAULTS = [0.5, 0.4, 0.45, 0.75, 0.5, 0.6, 0.45, 0.0]
+KNOB_DEFAULTS = [0.5, 0.4, 0.45, 0.75, 0.5, 0.6, 0.6, 0.0]   # BUILD LEN starts at 8 bars
 
 # Musical values each stepped knob chooses between (in beats)
 ECHO_TIMES = [1/4, 1/2, 3/4, 1.0]
 ROLL_LENS = [1/16, 1/8, 1/4, 1/2, 1.0]
-BUILD_LENS = [2, 4, 8, 16, 32]
+BUILD_LENS = [8, 16, 32, 64]     # beats: 2, 4, 8 or 16 bars (house phrasing)
 
 # Beat-step pads: name -> length in beats
 STEP_ECHO = {"ECHO 1/8": 1/8, "ECHO 1/4": 1/4, "ECHO 1/2": 1/2, "ECHO 1": 1.0}
@@ -79,6 +79,7 @@ STEP_ROLL = {"ROLL 1/16": 1/16, "ROLL 1/8": 1/8, "ROLL 1/4": 1/4,
 # Release FX fire on the next beat and keep the track muted until you let go
 RELEASE_FX = ["ECHO OUT", "BACKSPIN", "VINYL STOP"]
 ECHO_OUT_TIME = 1/2      # beats between repeats
+ECHO_OUT_FADE = 4.0      # beats until the echo-out tail has faded away
 BACKSPIN_LEN = 1.0       # beats
 VINYL_STOP_LEN = 2.0     # beats
 
@@ -89,6 +90,18 @@ ISO_LOW, ISO_HIGH = 250.0, 2500.0
 # to stop every effect at once. Indexes are 0-based.
 PANIC_COMBO = (3, 7)
 PANIC_TEXT = "Pads 4 + 8 together"
+
+
+# BUILD's roll gets shorter as the build goes on: 1 beat, then 1/2, 1/4, 1/8, 1/16
+BUILD_ROLL = [(0.0, 1.0), (0.4, 1/2), (0.65, 1/4), (0.82, 1/8), (0.93, 1/16)]
+
+
+def build_roll_len(progress):
+    L = 1.0
+    for at, length in BUILD_ROLL:
+        if progress >= at:
+            L = length
+    return L
 
 
 def pick(options, v):
@@ -265,14 +278,14 @@ class EchoLine:
 
     XFADE = 512                      # samples to crossfade on a time change
 
-    def __init__(self, max_samples, sr, pingpong=True):
+    def __init__(self, max_samples, sr, pingpong=True, hp=140, lp=5200):
         self.buf = np.zeros((max_samples, 2), dtype=np.float32)
         self.n = max_samples
         self.w = 0
         self.d = None
         self.pingpong = pingpong
-        self.hp = butter(1, 140 / (sr / 2), "highpass", output="sos")
-        self.lp = butter(2, 5200 / (sr / 2), "lowpass", output="sos")
+        self.hp = butter(1, hp / (sr / 2), "highpass", output="sos")
+        self.lp = butter(2, lp / (sr / 2), "lowpass", output="sos")
         self.zhp = np.zeros((1, 2, 2))
         self.zlp = np.zeros((1, 2, 2))
 
@@ -306,9 +319,12 @@ class EchoLine:
                 y[:f] = self._read(old, f) * (1 - g) + y[:f] * g
                 old = d
             # feedback path: thinner and darker each time round, soft clip
-            fbk, self.zhp = sosfilt(self.hp, y, axis=0, zi=self.zhp)
-            fbk, self.zlp = sosfilt(self.lp, fbk, axis=0, zi=self.zlp)
-            fbk = np.tanh(fb * 1.15 * fbk) / 1.15
+            if fb > 0:
+                fbk, self.zhp = sosfilt(self.hp, y, axis=0, zi=self.zhp)
+                fbk, self.zlp = sosfilt(self.lp, fbk, axis=0, zi=self.zlp)
+                fbk = np.tanh(fb * 1.15 * fbk) / 1.15
+            else:                              # just recording: skip the filters
+                fbk = np.zeros_like(y)
             xin = x[i:i + m]
             if self.pingpong:
                 mono = 0.5 * (xin[:, 0] + xin[:, 1])
@@ -481,6 +497,11 @@ class DJFilter:
         self.z1[:] = 0
         self.z2[:] = 0
 
+    def prime(self, x, fc, q):
+        self.reset()
+        self.fc = fc
+        self.process(x, fc, q)
+
 
 def ramp(a, b, n):
     """Per-sample linear ramp from a to b, shaped (n, 1) for stereo."""
@@ -572,6 +593,13 @@ class Isolator:
         y, self.z[name] = sosfilt(sos, x, axis=0, zi=self.z[name])
         return y
 
+    def prime(self, x):
+        """Warm the filters up on recent audio before switching in (no click)."""
+        for k in self.z:
+            self.z[k][:] = 0
+        self.g = [1.0, 1.0, 1.0]
+        self.process(x, (False, False, False))
+
     def process(self, x, kills):
         low = self._f("lp1", self.lp1, x)
         rest = self._f("hp1", self.hp1, x)
@@ -608,7 +636,8 @@ class Engine:
         self.detected = None         # beat found by BeatDetector
 
         self.echo = EchoLine(int(sr * 4.5), sr)
-        self.eout = EchoLine(int(sr * 4.5), sr)   # always records, plays on ECHO OUT
+        # ECHO OUT: repeats get thinner faster, so the tail never muddies the next track
+        self.eout = EchoLine(int(sr * 4.5), sr, hp=420, lp=4200)
         self.verb = Reverb(sr)
         self.lpf = DJFilter("lowpass", sr, 20000.0)
         self.hpf = DJFilter("highpass", sr, 10.0)
@@ -636,6 +665,14 @@ class Engine:
         self.build_start = None
         self.roll = None             # (length in beats, start sample)
         self.roll_mix = 0.0
+        self.build_was = False
+        # idle tracking: effects that aren't doing anything are skipped (saves CPU)
+        self.echo_idle = self.verb_idle = True
+        self.echo_quiet = self.verb_quiet = 0
+        self.iso_mix = 0.0
+        self.filt_on = False
+        self.prev_pre = np.zeros((256, 2), np.float32)   # last block before filters
+        self.prev_iso = np.zeros((256, 2), np.float32)
         self.rel = None              # release FX state
         self.was_firing = False
         self.prev = {}
@@ -744,18 +781,35 @@ class Engine:
         abs_pos = self.abs + np.arange(n)
         sig = x
 
+        # ---- BUILD: a roll that keeps getting shorter, rising filter, reverb,
+        # noise riser. Everything stops dead the moment you let go (the drop).
+        build = 0.0
+        if H("BUILD"):
+            if "BUILD" in pressed or self.build_start is None:
+                self.build_start = self.beat
+            blen = pick(BUILD_LENS, c.k("BUILD LEN"))
+            build = min(1.0, (self.beat - self.build_start) / blen)
+        else:
+            self.build_start = None
+        build_drop = self.build_was and not H("BUILD")
+        self.build_was = H("BUILD")
+
         # ---- ROLL: repeats a slice that starts on the beat grid ---------------
         # Each repeat crossfades from where the last one would have carried on,
         # so the loop point doesn't click, and the roll fades in and out.
         rname = self._latest(held, list(STEP_ROLL) + ["ROLL"])
+        L = None
         if rname:
             L = STEP_ROLL.get(rname) or pick(ROLL_LENS, c.k("ROLL LEN"))
+        elif H("BUILD"):
+            L = build_roll_len(build)
+        if L:
             if self.roll is None or self.roll[0] != L:
                 start_beat = math.floor(beat0 / L) * L
                 start = self.abs - int(round((beat0 - start_beat) * spbs))
                 self.roll = (L, start)
-        r_target = 1.0 if rname else 0.0
-        if self.roll is not None and (rname or self.roll_mix > 0):
+        r_target = 1.0 if L else 0.0
+        if self.roll is not None and (L or self.roll_mix > 0):
             L, start = self.roll
             Ls = max(64, int(round(L * spbs)))
             rel = abs_pos - start
@@ -770,7 +824,7 @@ class Engine:
             mix = ramp(self.roll_mix, r_target, n)
             sig = sig * (1 - mix) + loop * mix
         self.roll_mix = r_target
-        if not rname:
+        if not L:
             self.roll = None
 
         # ---- RELEASE FX: arm on press, fire on the next beat -----------------
@@ -802,9 +856,12 @@ class Engine:
         if firing and self.rel["kind"] == "ECHO OUT":
             if f > 0:
                 self.eout.process(sig[:f], eo_d, 0.0)
-            tail = self.eout.process(np.zeros((n - f, 2), np.float32), eo_d, 0.62)
+            tail = self.eout.process(np.zeros((n - f, 2), np.float32), eo_d, 0.72)
+            # the whole tail fades away over about 4 beats
+            t = (abs_pos[f:] - self.rel["fire_abs"]).astype(np.float32)
+            fade = np.clip(1.0 - t / (ECHO_OUT_FADE * spbs), 0.0, 1.0) ** 1.4
             eout = np.zeros_like(sig)
-            eout[f:] = tail
+            eout[f:] = tail * fade[:, None]
             self.eout_gain = 1.0
             mute = np.ones((n, 1), np.float32)
             mute[f:] = 0.0
@@ -834,15 +891,6 @@ class Engine:
             sig = sig.copy()
             sig[f:] = out_seg
 
-        # ---- BUILD: rising filter + noise riser ------------------------------
-        build = 0.0
-        if H("BUILD"):
-            if "BUILD" in pressed or self.build_start is None:
-                self.build_start = self.beat
-            blen = pick(BUILD_LENS, c.k("BUILD LEN"))
-            build = min(1.0, (self.beat - self.build_start) / blen)
-        else:
-            self.build_start = None
 
         # ---- FILTER knob and build-up sweep --------------------------------
         fv = c.fx_k("FILTER")
@@ -860,11 +908,37 @@ class Engine:
         q = 0.75 + 1.35 * depth                  # more resonance further out
         self.lp_fc = math.exp(smooth(math.log(self.lp_fc), math.log(lp_target), 0.35))
         self.hp_fc = math.exp(smooth(math.log(self.hp_fc), math.log(hp_target), 0.35))
-        sig = self.lpf.process(sig, self.lp_fc, q if fv < 0.47 else 0.75)
-        sig = self.hpf.process(sig, self.hp_fc, q if (fv > 0.53 or build > 0) else 0.75).astype(np.float32)
+        q_lp = q if fv < 0.47 else 0.75
+        q_hp = q if (fv > 0.53 or build > 0) else 0.75
+        want = self.lp_fc < 19000 or self.hp_fc > 12 or lp_target < 19000 or hp_target > 12
+        if want and not self.filt_on:            # switching in: warm up first
+            self.lpf.prime(self.prev_pre, self.lp_fc, q_lp)
+            self.hpf.prime(self.prev_pre, self.hp_fc, q_hp)
+        pre = sig
+        if want or self.filt_on:
+            y = self.lpf.process(sig, self.lp_fc, q_lp)
+            y = self.hpf.process(y, self.hp_fc, q_hp).astype(np.float32)
+            if want:
+                sig = y
+            else:                                # back to flat: crossfade out
+                m = ramp(1.0, 0.0, n)
+                sig = (y * m + sig * (1 - m)).astype(np.float32)
+        self.filt_on = want
+        self.prev_pre = pre
 
         # ---- ISOLATOR kills -------------------------------------------------
-        sig = self.iso.process(sig, (H("KILL LOW") or H("BASS KILL"), H("KILL MID"), H("KILL HIGH")))
+        kills = (H("KILL LOW") or H("BASS KILL"), H("KILL MID"), H("KILL HIGH"))
+        iso_target = 1.0 if any(kills) else 0.0
+        if iso_target or self.iso_mix:           # skipped entirely when unused
+            if not self.iso_mix:
+                self.iso.prime(self.prev_iso)
+            y = self.iso.process(sig, kills)
+            m = ramp(self.iso_mix, iso_target, n)
+            self.prev_iso = sig
+            sig = (sig * (1 - m) + y * m).astype(np.float32)
+        else:
+            self.prev_iso = sig
+        self.iso_mix = iso_target
 
         # ---- CRUSH: fewer bits and a lower sample rate -----------------------
         cr_target = 1.0 if (H("CRUSH") or c.fx_k("CRUSH") > 0.03) else 0.0
@@ -886,7 +960,7 @@ class Engine:
         if build > 0:
             nz = self.rng.uniform(-1, 1, (n, 2)).astype(np.float32)
             nz = self.noise_hp.process(nz, 300 + 6000 * build).astype(np.float32)
-            sig = sig + nz * (0.35 * build ** 2)
+            sig = sig + nz * (0.25 * build ** 2)
             sig = sig * (1.0 - 0.25 * build)        # duck the track a little
 
         # ---- ECHO and REVERB sends (tails keep ringing after release) -------
@@ -904,8 +978,30 @@ class Engine:
         self.echo_send, self.verb_send = e_target, v_target
 
         fb = 0.15 + 0.75 * c.k("FEEDBACK")
-        e_out = self.echo.process(sig * e_ramp, self.echo_time * spbs, fb)
-        v_out = self.verb.process(sig * v_ramp, c.k("VERB SIZE")).astype(np.float32)
+        # echo and reverb are skipped once nothing is going in and the tail has died
+        if e_target or not self.echo_idle:
+            e_out = self.echo.process(sig * e_ramp, self.echo_time * spbs, fb)
+            self.echo_idle = False
+            self.echo_quiet = 0 if (e_target or np.max(np.abs(e_out)) > 2e-4) else self.echo_quiet + 1
+            if self.echo_quiet * n > self.sr // 2:
+                self.echo.clear()
+                self.echo_idle = True
+        else:
+            e_out = np.zeros_like(sig)
+        if v_target or not self.verb_idle:
+            v_out = self.verb.process(sig * v_ramp, c.k("VERB SIZE")).astype(np.float32)
+            self.verb_idle = False
+            self.verb_quiet = 0 if (v_target or np.max(np.abs(v_out)) > 2e-4) else self.verb_quiet + 1
+            if self.verb_quiet * n > self.sr // 2:
+                self.verb.clear()
+                self.verb_idle = True
+        else:
+            v_out = np.zeros_like(sig)
+        if build_drop and not H("REVERB") and not H("DUB"):
+            v_out = v_out * ramp(1.0, 0.0, n)    # BUILD let go: the wash stops dead
+            self.verb.clear()
+            self.verb_idle = True
+            self.verb_send = 0.0
 
         wet_target = c.k("FX LEVEL")
         w = ramp(self.wet, wet_target, n) * 1.2
@@ -929,6 +1025,7 @@ class Engine:
             self.verb.clear()
             self.eout.clear()
             self.echo_send = self.verb_send = 0.0
+            self.echo_idle = self.verb_idle = True
 
         # ---- safety limiter ----------------------------------------------------
         out = np.tanh(out * 1.1) / 1.1
@@ -976,7 +1073,7 @@ class Engine:
             f"{int(100 * k('FX LEVEL'))}%",
             fmt_beats(pick(ROLL_LENS, k("ROLL LEN"))),
             f"{int(100 * k('VERB SIZE'))}%",
-            fmt_beats(pick(BUILD_LENS, k("BUILD LEN"))),
+            f'{pick(BUILD_LENS, k("BUILD LEN")) // 4} bars',
             "OFF" if a <= 0.03 else f"{round(12 - 9 * a)}-bit",
         ]
 
@@ -997,8 +1094,9 @@ class BeatDetector:
 
     def __init__(self, engine):
         self.e = engine
-        sr = engine.sr
+        sr = engine.sr / 4                  # analysed at a quarter of the rate (lighter)
         self.hop = int(sr // self.FPS)
+        self.sr4 = sr
         self.low = butter(2, 160 / (sr / 2), "lowpass", output="sos")
         self.high = butter(2, 2500 / (sr / 2), "highpass", output="sos")
         self.last = None             # last accepted (bpm, time)
@@ -1046,8 +1144,9 @@ class BeatDetector:
         mono = audio.mean(axis=1).astype(np.float64)
         if np.sqrt(np.mean(mono ** 2)) < 0.003:          # silence
             return None
+        mono = mono[:len(mono) // 4 * 4].reshape(-1, 4).mean(axis=1)
         env = self._envelope(mono)
-        fps = self.e.sr / self.hop
+        fps = self.sr4 / self.hop
         # 1) rough tempo from the autocorrelation, DJ range 80-160 BPM
         x = env - env.mean()
         ac = np.correlate(x, x, mode="full")[len(x) - 1:]
@@ -1058,17 +1157,21 @@ class BeatDetector:
         score = ac[lags] + 0.5 * ac[np.minimum(2 * lags, len(ac) - 1)]
         rough = float(bpms[np.argmax(score * weight)])
         # 2) fine tempo + phase: the beat grid that lands on the most hits
-        best = (-1.0, None, None, None)
-        for bpm in np.arange(rough * 0.97, rough * 1.03, 0.05):
-            period = 60 * fps / bpm
-            phases = np.arange(0, period, 0.5)
-            c = self._comb(env, period, phases)
-            j = int(np.argmax(c))
-            if c[j] > best[0]:
-                best = (float(c[j]), float(bpm), float(phases[j]), float(np.mean(c)))
-        peak, bpm, phase, mean = best
+        # (coarse steps first, then fine steps around the best: light on CPU)
+        def search(bpms, step):
+            best = (-1.0, None, None, None)
+            for bpm in bpms:
+                period = 60 * fps / bpm
+                phases = np.arange(0, period, step)
+                c = self._comb(env, period, phases)
+                j = int(np.argmax(c))
+                if c[j] > best[0]:
+                    best = (float(c[j]), float(bpm), float(phases[j]), float(np.mean(c)))
+            return best
+        coarse = search(np.arange(rough * 0.97, rough * 1.03, 0.25), 1.0)
+        peak, bpm, phase, mean = search(np.arange(coarse[1] - 0.3, coarse[1] + 0.3, 0.02), 0.5)
         conf = peak / (mean + 1e-9)
-        beat_abs = end_abs - len(mono) + phase * self.hop
+        beat_abs = end_abs - 4 * len(mono) + 4 * phase * self.hop
         return bpm, beat_abs, conf
 
     def step(self):
