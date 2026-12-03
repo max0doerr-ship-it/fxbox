@@ -1,0 +1,131 @@
+FXBOX CHANGELOG
+===============
+Newest changes at the top.
+
+
+VERSION 3.2  (3 Dec 2026)  -  the hub
+-------------------------------------
+Installed on the laptop on 3 Dec 2026 (old 3.1 files replaced,
+test.wav kept). No new Python packages needed.
+
+New: fxbox hub, one page to run everything
+  - Double-click "fxbox hub.bat". The hub opens at http://127.0.0.1:8765/
+  - Start and Stop button. No more command-line flags.
+  - Pick the sound source (demo beat or audio interface), the output
+    and the buffer size. Changes apply straight away and are saved.
+  - Shows tempo, Link/Serato sync, LPD8 connected or not, CPU, delay
+    and audio glitches, plus live pads and knob values.
+  - Live list of MIDI coming in, marked LPD8 or VIRTUAL.
+  - Buttons for the virtual LPD8, this changelog and the error log.
+  - Runs in the background: close the tab and Serato keeps focus.
+    "Quit fxbox" in the hub closes it fully.
+  - Option to start the effects as soon as the hub opens.
+
+Sturdier
+  - The LPD8 is found automatically, even if you plug it in after
+    starting, and reconnects if you unplug and replug it.
+  - If your output only runs at 44.1 kHz, fxbox switches to it by itself
+    instead of failing.
+  - If the audio interface gets unplugged, the hub says so.
+  - Errors are written to fxbox.log (Error log button in the hub).
+  - "fxbox hub (show errors).bat" starts the hub with a visible window.
+
+Fixes and additions, later on 3 Dec 2026
+  - Startup fix: on this laptop the hub looked dead ("site can't be
+    reached"). No crash: the first load of scipy after an install or a
+    restart took longer than the wait, and with no window there was no
+    sign it was still starting. Now problems always show up (below), and
+    "fxbox hub.bat" falls back to pyw, then python, if pythonw is missing.
+  - Desktop app: an "fxbox" icon on the desktop (fxbox.ico, a pad grid).
+    It starts the hub in the background with no console window and opens
+    it in its own app window (Edge app mode, then Chrome, then your normal
+    browser). Clicking it when fxbox is already running just shows the hub.
+  - Self-healing start: if a needed Python package is missing, a popup
+    says which one and fxbox installs requirements.txt by itself, once.
+    If that fails, a second popup says so. All of it goes in fxbox.log.
+  - Clear status: one status area at the top of the hub with plain
+    one-line messages (LPD8 not found, Serato BPM not detected, audio
+    device missing, audio error), or a green "All good". If the hub stops
+    answering, the page says so instead of going blank.
+  - Test pad: the virtual LPD8 (8 pads + 8 knobs) is now built into the
+    hub, with a show/hide button that remembers your choice. It sends the
+    same MIDI as the real LPD8. The /pad page still works for phones.
+  - Update button: fxbox lives on GitHub now. Update pulls the newest
+    version, installs new packages only if requirements.txt changed, then
+    restarts the hub. The hub checks once at start and says when an update
+    is available. Your settings.json is never touched.
+
+
+VERSION 3.1  (3 Dec 2026)  -  set up for the LPD8 MK1
+-----------------------------------------------------
+  - Knobs now listen for CC 1-8, which is what the original LPD8 (MK1)
+    sends. The MK2's CC 70-77 still work too.
+  - The on-screen virtual LPD8 now sends CC 1-8 for the knobs, so it
+    matches the MK1 exactly. Pads are unchanged (notes 36-43).
+  - On-screen knobs are now in LPD8 order: K1-K4 on top, K5-K8 below.
+  - No pad lights or colours to set up: the MK1 doesn't have RGB pads.
+
+
+VERSION 3  (24 Nov 2026)  -  back to basics
+------------------------------------------
+Made it simple so the LPD8 can be played blind with Serato in focus.
+
+  - No more pages. One fixed layout of 8 pads and 8 knobs.
+  - Pads, bottom row: 1 ECHO, 2 REVERB, 3 ROLL, 4 BASS KILL
+  - Pads, top row:    5 ECHO OUT, 6 BUILD, 7 BACKSPIN, 8 VINYL STOP
+  - Knobs: 1 FILTER, 2 ECHO TIME, 3 FEEDBACK, 4 FX LEVEL,
+           5 ROLL LEN, 6 VERB SIZE, 7 BUILD LEN, 8 CRUSH
+  - CRUSH is now just a knob: all the way left is off.
+  - Echo time steps are now just 1/4, 1/2, 3/4 and 1 beat.
+  - Removed: pages, gate, kill mid/high, dub, mute, tap and panic pads.
+  - The LPD8 works whatever window is in front. The on-screen pad is
+    only needed if you don't have the LPD8 plugged in.
+  - The on-screen pad is now a true virtual LPD8: it sends the same MIDI
+    notes (36-43) and knob CCs (70-77) as the real one, through the same
+    code. It shows the last message it sent, and --show-midi prints them all.
+
+
+VERSION 2  (24 Nov 2026)
+------------------------
+New: 3 pages of pads
+  - The 8 pads now have 3 pages: BEAT (orange), DROP (red), MAIN (blue).
+  - Switch on screen with the tabs or the Tab key.
+  - Switch on the LPD8: press PROG CHNG, tap pad 1/2/3, press PAD again.
+  - Effects you're holding keep going when you switch pages.
+
+New: beat-step pads (page 1 BEAT)
+  - Pads 1-4: echo at 1/8, 1/4, 1/2 and 1 beat.
+  - Pads 5-8: roll at 1/8, 1/4, 1/2 and 1 beat.
+  - Rolls now start on the beat grid, so they always loop in time.
+
+New: release FX (page 2 DROP, pads 5-7)
+  - ECHO OUT, BACKSPIN, VINYL STOP.
+  - They wait for the next beat (the pad blinks), then fire.
+  - The track stays off until you let go, then comes straight back.
+
+New: isolator, crush and gate (page 2 DROP)
+  - KILL LOW / KILL MID / KILL HIGH: hold to remove that part of the sound.
+  - CRUSH: lo-fi bit crush. Knob 6 sets how crunchy.
+  - GATE: chops the sound in time with the beat. Knob 7 sets the speed.
+
+New on page 3 MAIN
+  - DUB: echo and reverb together.
+  - MUTE: drops the track out while echo and reverb tails keep going.
+  - ROLL 1/16: a fast stutter.
+
+Changed
+  - Knob 6 is now CRUSH (was ROLL LEN, now set by which roll pad you use).
+  - Knob 7 is now GATE RATE (was BRAKE LEN).
+  - BASS CUT and BRAKE pads are replaced by KILL LOW and VINYL STOP.
+  - ECHO TIME (knob 1) now only sets the page 3 ECHO and DUB pads.
+  - The offline test (--render) now plays through all the new effects.
+
+
+VERSION 1  (24 Nov 2026)
+------------------------
+  - First version, rebuilt from scratch.
+  - Effects: echo, reverb, build-up, roll, brake, bass cut, filter, tap tempo, panic.
+  - On-screen LPD8 pad in the browser, with a phone mode (--phone).
+  - Built-in house beat for testing (--demo).
+  - Follows Serato's BPM through Link, with tap tempo as a backup.
+  - Works with a real Akai LPD8 over MIDI.

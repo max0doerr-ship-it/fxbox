@@ -1,0 +1,820 @@
+#!/usr/bin/env python3
+"""
+fxbox hub: one page to run fxbox.
+
+Double-click "fxbox hub.bat" (or run `python hub.py`). The hub opens in your
+browser at http://127.0.0.1:8765/ and keeps running in the background, so
+Serato can stay in focus. From the hub you can:
+
+  - start and stop the effects
+  - pick the demo beat or your audio interface, and your output
+  - see BPM, Link, LPD8 connection, CPU and what the pads are sending
+  - open the virtual LPD8 and read the changelog
+
+Your choices are saved in settings.json next to this file.
+The LPD8 is picked up automatically, even if you plug it in later.
+"""
+
+import collections
+import json
+import logging
+import os
+import socket
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SETTINGS_PATH = os.path.join(HERE, "settings.json")
+LOG_PATH = os.path.join(HERE, "fxbox.log")
+PORT = 8765
+VERSION = "3.2"
+
+# Logging comes first, so even a missing package ends up in fxbox.log.
+logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
+                    format="%(asctime)s %(levelname)s %(message)s")
+log = logging.getLogger("hub")
+
+
+def popup(msg):
+    """A Windows message box, so errors show even without a console window."""
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, "fxbox", 0x30)
+    except Exception:
+        pass
+
+
+# module name -> pip package name. aalink (Link) is optional: without it
+# fxbox uses its own tempo.
+NEEDED = {"numpy": "numpy", "scipy": "scipy", "sounddevice": "sounddevice",
+          "mido": "mido", "rtmidi": "python-rtmidi"}
+
+
+def missing_packages():
+    import importlib.util
+    return [pip for mod, pip in NEEDED.items() if importlib.util.find_spec(mod) is None]
+
+
+def install_requirements(why):
+    """Install requirements.txt once, with a popup saying what's going on."""
+    log.warning("missing Python package(s): %s - installing requirements.txt", why)
+    popup(f"fxbox needs the Python package {why}, which isn't installed.\n\n"
+          "Click OK to install it now. This can take a minute; the hub opens "
+          "by itself when it's done.")
+    import subprocess
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "-r",
+                        os.path.join(HERE, "requirements.txt")],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    log.info("pip install finished (exit %s):\n%s", r.returncode,
+             r.stdout.decode(errors="replace")[-3000:])
+    return r.returncode == 0
+
+
+def import_engine():
+    """Import numpy and fxbox, installing missing packages once if needed."""
+    miss = missing_packages()
+    if miss:
+        install_requirements(", ".join(miss))
+        still = missing_packages()
+        if still:
+            log.error("still missing after install: %s", ", ".join(still))
+            popup(f"fxbox couldn't install: {', '.join(still)}.\n\n"
+                  "The hub will still open, but the parts that need it won't work "
+                  "(the status line at the top says which). Double-click install.bat "
+                  "to see why. Details are in fxbox.log.")
+    try:
+        import numpy
+        import fxbox
+        return numpy, fxbox
+    except ImportError as e:
+        if miss:        # already tried installing: give up with a clear message
+            raise
+        install_requirements(getattr(e, "name", None) or str(e))
+        import numpy
+        import fxbox
+        return numpy, fxbox
+
+
+try:
+    np, fx = import_engine()
+except ImportError as e:
+    log.error("can't start, package missing: %s", traceback.format_exc())
+    popup(f"fxbox can't start: the Python package {getattr(e, 'name', None) or e} "
+          "is missing and couldn't be installed.\n\nDouble-click install.bat to see "
+          "why, then start fxbox again. Details are in fxbox.log.")
+    sys.exit(1)
+
+DEFAULTS = {
+    "source": "demo",        # "demo" = built-in beat, "input" = audio interface
+    "input": "",             # device key "name | host api"
+    "output": "",
+    "block": 256,
+    "link": True,
+    "midi_name": "LPD8",
+    "autostart": False,      # start the effects as soon as the hub opens
+}
+
+
+def load_settings():
+    s = dict(DEFAULTS)
+    try:
+        with open(SETTINGS_PATH) as f:
+            s.update({k: v for k, v in json.load(f).items() if k in DEFAULTS})
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        log.warning("settings.json unreadable, using defaults: %s", e)
+    return s
+
+
+def save_settings(s):
+    tmp = SETTINGS_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(s, f, indent=2)
+    os.replace(tmp, SETTINGS_PATH)
+
+
+# --------------------------------------------------------------------------
+# Audio devices
+# --------------------------------------------------------------------------
+
+def get_sd():
+    try:
+        import sounddevice as sd
+        return sd, None
+    except Exception as e:
+        return None, str(e)
+
+
+def list_devices():
+    """All audio devices, with a stable key (name | host api)."""
+    sd, err = get_sd()
+    if sd is None:
+        return [], err
+    try:
+        apis = sd.query_hostapis()
+        out = []
+        for i, d in enumerate(sd.query_devices()):
+            api = apis[d["hostapi"]]["name"]
+            out.append({
+                "index": i,
+                "key": f"{d['name']} | {api}",
+                "name": d["name"],
+                "api": api,
+                "inputs": d["max_input_channels"],
+                "outputs": d["max_output_channels"],
+                "rate": d["default_samplerate"],
+            })
+        return out, None
+    except Exception as e:
+        return [], str(e)
+
+
+def default_api_rank(api):
+    """Prefer the lowest-delay Windows audio system."""
+    order = ["Windows WASAPI", "ASIO", "Windows WDM-KS", "Core Audio", "ALSA",
+             "MME", "Windows DirectSound"]
+    return order.index(api) if api in order else len(order)
+
+
+def find_device(key, kind):
+    devs, _ = list_devices()
+    ch = "inputs" if kind == "input" else "outputs"
+    for d in devs:
+        if d["key"] == key and d[ch] > 0:
+            return d
+    return None
+
+
+# --------------------------------------------------------------------------
+# MIDI: finds the LPD8 and reconnects when it's plugged in later
+# --------------------------------------------------------------------------
+
+class Midi:
+    def __init__(self, hub):
+        self.hub = hub
+        self.ports = {}          # name -> open port
+        self.available = []
+        self.error = None
+        self.log = collections.deque(maxlen=40)
+        self.stop = threading.Event()
+        threading.Thread(target=self._watch, daemon=True).start()
+
+    def record(self, source, kind, **kw):
+        if kind == "note_on" and kw.get("velocity", 0) == 0:
+            kind = "note_off"
+        if kind == "control_change":
+            txt = f"CC {kw.get('control')} = {kw.get('value')}"
+        elif kind in ("note_on", "note_off"):
+            txt = f"{'NOTE ON ' if kind == 'note_on' else 'NOTE OFF'} {kw.get('note')}"
+            if kind == "note_on":
+                txt += f"  vel {kw.get('velocity')}"
+        else:
+            txt = kind
+        self.log.appendleft({"t": time.time(), "src": source, "msg": txt})
+
+    def message(self, source, kind, note=None, velocity=0, control=None, value=0):
+        self.record(source, kind, note=note, velocity=velocity, control=control, value=value)
+        fx.handle_midi(self.hub.controls, kind, note=note, velocity=velocity,
+                       control=control, value=value, source=source)
+
+    def _callback(self, msg):
+        self.message("LPD8", msg.type, note=getattr(msg, "note", None),
+                     velocity=getattr(msg, "velocity", 0),
+                     control=getattr(msg, "control", None),
+                     value=getattr(msg, "value", 0))
+
+    def scan(self):
+        try:
+            import mido
+        except ImportError:
+            self.error = "MIDI library missing. Run install.bat."
+            return
+        try:
+            names = mido.get_input_names()
+            self.error = None
+        except Exception as e:
+            self.error = f"Can't read MIDI devices: {e}"
+            return
+        self.available = names
+        want = self.hub.settings["midi_name"].lower()
+        # close ports that disappeared (unplugged)
+        for n in list(self.ports):
+            if n not in names:
+                try:
+                    self.ports.pop(n).close()
+                except Exception:
+                    pass
+                log.info("MIDI disconnected: %s", n)
+        for n in names:
+            if want in n.lower() and n not in self.ports:
+                try:
+                    self.ports[n] = mido.open_input(n, callback=self._callback)
+                    log.info("MIDI connected: %s", n)
+                except Exception as e:
+                    self.error = f"Couldn't open {n}: {e}"
+
+    def _watch(self):
+        while not self.stop.is_set():
+            self.scan()
+            self.stop.wait(2.0)
+
+
+# --------------------------------------------------------------------------
+# The hub: owns the audio stream, engine, Link and MIDI
+# --------------------------------------------------------------------------
+
+class Hub:
+    def __init__(self):
+        self.settings = load_settings()
+        self.controls = fx.Controls()
+        self.link = None
+        self.engine = None
+        self.stream = None
+        self.running = False
+        self.want_running = False    # the person pressed Start (and not Stop)
+        self.error = None
+        self.info = ""
+        self.xruns = 0
+        self.audio_errors = 0
+        self.update_available = None     # commit message of a newer version on GitHub
+        self.started_at = None
+        self.lock = threading.RLock()
+        self._start_link()
+        self.midi = Midi(self)
+
+    def _start_link(self):
+        if self.settings["link"] and self.link is None:
+            lk = fx.LinkClock(fx.DEFAULT_BPM)
+            self.link = lk if lk.ok else None
+            if not lk.ok:
+                log.warning("Link unavailable: %s", lk.error)
+
+    # ---- start / stop -------------------------------------------------------
+    def start(self):
+        with self.lock:
+            self.want_running = True
+            self._stop()
+            self.error = None
+            sd, err = get_sd()
+            if sd is None:
+                self.error = f"Audio library missing ({err}). Run install.bat."
+                return False
+            s = self.settings
+            demo = s["source"] == "demo"
+            out = find_device(s["output"], "output") if s["output"] else None
+            inp = None
+            if not demo:
+                inp = find_device(s["input"], "input") if s["input"] else None
+                if inp is None and s["input"]:
+                    self.error = (f"Audio device missing: {s['input'].split(' | ')[0]} "
+                                  "– plug it in or pick another input")
+                    return False
+                if inp is None:
+                    self.error = "Pick your audio interface as the input first."
+                    return False
+            if s["output"] and out is None:
+                self.error = (f"Audio device missing: {s['output'].split(' | ')[0]} "
+                              "– pick another output")
+                return False
+            if s["link"]:
+                self._start_link()
+
+            # Try 48 kHz first, then the device's own rate (Windows shared mode
+            # only accepts the rate set in Windows sound settings).
+            rates = [fx.SR]
+            for d in (out, inp):
+                if d and int(d["rate"]) not in rates:
+                    rates.append(int(d["rate"]))
+            if not out:
+                try:
+                    r = int(sd.query_devices(kind="output")["default_samplerate"])
+                    if r not in rates:
+                        rates.append(r)
+                except Exception:
+                    pass
+            last = None
+            for sr in rates:
+                try:
+                    self._open(sd, sr, demo, inp, out, int(s["block"]))
+                    self.running = True
+                    self.started_at = time.time()
+                    where = "demo beat" if demo else inp["name"]
+                    self.info = f"{where} → {out['name'] if out else 'default output'} @ {sr} Hz"
+                    log.info("started: %s", self.info)
+                    return True
+                except Exception as e:
+                    last = e
+                    self._close()
+            self.error = f"Couldn't start audio: {last}"
+            log.error("start failed: %s", last)
+            return False
+
+    def _open(self, sd, sr, demo, inp, out, block):
+        eng = fx.Engine(self.controls, sr=sr, bpm=fx.DEFAULT_BPM,
+                        link=self.link, demo=demo)
+        self.xruns = 0
+        self.audio_errors = 0
+        hub = self
+
+        def run(x, outdata, status):
+            if status:
+                hub.xruns += 1
+            try:
+                if x.shape[1] == 1:
+                    x = np.repeat(x, 2, axis=1)
+                y = eng.process(x[:, :2].astype(np.float32))
+                outdata[:] = y[:, :outdata.shape[1]]
+            except Exception:
+                outdata[:] = 0
+                hub.audio_errors += 1
+                if hub.audio_errors == 1:      # log once, not hundreds of times a second
+                    log.error("audio error: %s", traceback.format_exc())
+
+        extra = {}
+        try:
+            wasapi = sd.WasapiSettings(exclusive=False)
+        except Exception:
+            wasapi = None
+
+        if demo:
+            def cb(outdata, frames, t, status):
+                run(np.zeros((frames, 2), np.float32), outdata, status)
+            if wasapi and out and out["api"] == "Windows WASAPI":
+                extra["extra_settings"] = wasapi
+            stream = sd.OutputStream(samplerate=sr, blocksize=block, channels=2,
+                                     device=out["index"] if out else None,
+                                     dtype="float32", callback=cb, latency="low", **extra)
+        else:
+            def cb(indata, outdata, frames, t, status):
+                run(indata, outdata, status)
+            in_ch = min(2, inp["inputs"])
+            stream = sd.Stream(samplerate=sr, blocksize=block,
+                               channels=(in_ch, 2),
+                               device=(inp["index"], out["index"] if out else None),
+                               dtype="float32", callback=cb, latency="low")
+        stream.start()
+        self.engine = eng
+        self.stream = stream
+
+    def _close(self):
+        if self.stream is not None:
+            try:
+                self.stream.stop()
+                self.stream.close()
+            except Exception:
+                pass
+        self.stream = None
+
+    def stop(self):
+        """Stop pressed by the person."""
+        with self.lock:
+            self.want_running = False
+            self._stop()
+
+    def _stop(self):
+        with self.lock:
+            was = self.running
+            self._close()
+            self.running = False
+            if was:
+                log.info("stopped")
+
+    # ---- status ----------------------------------------------------------------
+    def status(self):
+        st = {
+            "version": VERSION,
+            "running": self.running,
+            "want_running": self.want_running,
+            "error": self.error,
+            "info": self.info,
+            "settings": self.settings,
+            "xruns": self.xruns,
+            "link_available": self.link is not None,
+            "link_peers": self.link.peers() if self.link else 0,
+            "midi": {"connected": list(self.midi.ports), "available": self.midi.available,
+                     "error": self.midi.error, "log": list(self.midi.log)[:14]},
+            "pads": fx.ALL_PADS, "knob_names": fx.KNOB_NAMES,
+        }
+        # a stream that died (e.g. interface unplugged) shows as an error
+        if self.running and self.stream is not None and not self.stream.active:
+            self.running = False
+            self.error = "Effects stopped because of an audio error – see Error log"
+            log.error("audio stream stopped unexpectedly (device unplugged?)")
+        st["problems"] = self.problems()
+        if self.engine is not None:
+            e = self.engine.status()
+            st.update({k: e[k] for k in ("bpm", "mode", "beat", "level", "active", "knobs", "labels", "held")})
+            st["mode"] = e["mode"] if self.running else "OFF"
+        else:
+            st.update({"bpm": fx.DEFAULT_BPM, "mode": "OFF", "beat": 0, "level": 0,
+                       "active": [], "knobs": list(self.controls.knobs), "labels": [""] * 8,
+                       "held": list(self.controls.snapshot())})
+        try:
+            st["cpu"] = round(100 * self.stream.cpu_load) if self.stream else 0
+            st["latency_ms"] = round(1000 * (self.stream.latency if isinstance(self.stream.latency, float)
+                                             else sum(self.stream.latency)), 1) if self.stream else None
+        except Exception:
+            st["cpu"], st["latency_ms"] = 0, None
+        st["uptime"] = int(time.time() - self.started_at) if self.running and self.started_at else 0
+        return st
+
+    def problems(self):
+        """Plain one-line messages for the status area at the top of the hub.
+        Empty list = all good."""
+        out = []
+        if self.error:
+            out.append({"level": "error", "text": self.error})
+        elif self.running and self.audio_errors:
+            out.append({"level": "error",
+                        "text": "The effects hit an audio error – see Error log"})
+        if self.midi.error:
+            out.append({"level": "warn", "text": self.midi.error})
+        elif not self.midi.ports:
+            out.append({"level": "warn",
+                        "text": "LPD8 not found – plug it in (it connects by itself)"})
+        if not self.settings["link"]:
+            out.append({"level": "warn",
+                        "text": "Serato sync is turned off in fxbox (using demo tempo)"})
+        elif self.link is None:
+            out.append({"level": "warn",
+                        "text": "Serato sync unavailable: Link package (aalink) missing "
+                                "– run install.bat (using demo tempo)"})
+        elif self.link.peers() == 0:
+            out.append({"level": "warn",
+                        "text": "Serato BPM not detected – turn on Ableton Link in "
+                                "Serato's settings (using demo tempo)"})
+        if self.update_available:
+            out.append({"level": "info",
+                        "text": f"Update available: {self.update_available} – press Update"})
+        return out
+
+    def pad_state(self):
+        """What the virtual LPD8 page polls (same shape as fxbox's own)."""
+        if self.engine is not None and self.running:
+            return self.engine.status()
+        return {"bpm": fx.DEFAULT_BPM, "mode": "OFF", "beat": 0, "page": 0,
+                "held": list(self.controls.snapshot()), "armed": None,
+                "knobs": list(self.controls.knobs), "level": 0, "active": [],
+                "labels": [""] * 8}
+
+    def update_settings(self, new):
+        changed_audio = False
+        for k, v in new.items():
+            if k not in DEFAULTS:
+                continue
+            if k == "block":
+                v = int(v)
+                if v not in (128, 256, 512, 1024):
+                    continue
+            if k in ("link", "autostart"):
+                v = bool(v)
+            if k == "source" and v not in ("demo", "input"):
+                continue
+            if self.settings.get(k) != v:
+                self.settings[k] = v
+                if k in ("source", "input", "output", "block"):
+                    changed_audio = True
+                if k == "midi_name":
+                    for p in list(self.midi.ports.values()):
+                        p.close()
+                    self.midi.ports.clear()
+        save_settings(self.settings)
+        if changed_audio and self.want_running:
+            self.start()            # apply straight away
+        self.midi.scan()
+
+
+# --------------------------------------------------------------------------
+# Web server: hub page, virtual LPD8, and the JSON they use
+# --------------------------------------------------------------------------
+
+def make_handler(hub, shutdown):
+    pad_path = os.path.join(HERE, "pad.html")
+    hub_path = os.path.join(HERE, "hub.html")
+    changelog_path = os.path.join(HERE, "CHANGELOG.txt")
+    pad_config = json.dumps({"pages": [[k, fx.PAGES[k]] for k in fx.PAGE_ORDER],
+                             "release": fx.RELEASE_FX, "knobs": fx.KNOB_NAMES,
+                             "padNotes": fx.PADS, "knobCCs": fx.KNOBS,
+                             "defaults": fx.KNOB_DEFAULTS}).encode()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, body, ctype="application/json"):
+            if isinstance(body, (dict, list)):
+                body = json.dumps(body).encode()
+            elif isinstance(body, str):
+                body = body.encode()
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _local_only(self):
+            # settings and start/stop only from this computer
+            return self.client_address[0] in ("127.0.0.1", "::1")
+
+        def do_GET(self):
+            p = self.path.split("?")[0]
+            try:
+                if p in ("/", "/hub", "/pad"):
+                    # the hub's test pad and the /pad page (for phones) get the
+                    # same pad names, notes and knob CCs as the real LPD8
+                    with open(pad_path if p == "/pad" else hub_path, "rb") as f:
+                        page = f.read()
+                    self._send(200, page.replace(b"/*CONFIG*/null", pad_config),
+                               "text/html; charset=utf-8")
+                elif p == "/state":
+                    self._send(200, hub.pad_state())
+                elif p == "/api/status":
+                    self._send(200, hub.status())
+                elif p == "/api/devices":
+                    devs, err = list_devices()
+                    devs.sort(key=lambda d: (default_api_rank(d["api"]), d["name"]))
+                    self._send(200, {"devices": devs, "error": err})
+                elif p == "/api/changelog":
+                    try:
+                        with open(changelog_path, encoding="utf-8", errors="replace") as f:
+                            self._send(200, f.read(), "text/plain; charset=utf-8")
+                    except FileNotFoundError:
+                        self._send(200, "No changelog found.", "text/plain; charset=utf-8")
+                elif p == "/api/log":
+                    try:
+                        with open(LOG_PATH, encoding="utf-8", errors="replace") as f:
+                            self._send(200, "".join(f.readlines()[-60:]), "text/plain; charset=utf-8")
+                    except FileNotFoundError:
+                        self._send(200, "", "text/plain; charset=utf-8")
+                else:
+                    self._send(404, {"error": "not found"})
+            except Exception as e:
+                log.error("GET %s: %s", p, traceback.format_exc())
+                self._send(500, {"error": str(e)})
+
+        def do_POST(self):
+            p = self.path.split("?")[0]
+            try:
+                ln = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(ln) or b"{}")
+                if p == "/midi":
+                    # the virtual LPD8 sends the same MIDI as the real one
+                    n, cc = data.get("note"), data.get("control")
+                    hub.midi.message("VIRTUAL", str(data["type"]),
+                                     note=int(n) if n is not None else None,
+                                     velocity=int(data.get("velocity", 0)),
+                                     control=int(cc) if cc is not None else None,
+                                     value=int(data.get("value", 0)))
+                    self._send(200, {})
+                    return
+                if not self._local_only():
+                    self._send(403, {"error": "only from this computer"})
+                    return
+                if p == "/api/start":
+                    hub.start()
+                elif p == "/api/stop":
+                    hub.stop()
+                elif p == "/api/settings":
+                    hub.update_settings(data)
+                elif p == "/api/rescan":
+                    hub.midi.scan()
+                elif p == "/api/quit":
+                    self._send(200, {"ok": True})
+                    threading.Thread(target=shutdown, daemon=True).start()
+                    return
+                elif p == "/api/update":
+                    msg, restart = do_update()
+                    if restart:
+                        hub.update_available = None
+                    self._send(200, {"message": msg, "restart": restart,
+                                     "ok": not msg.startswith("Couldn't")})
+                    if restart:     # restart the hub on the new code
+                        threading.Thread(target=shutdown, args=(True,), daemon=True).start()
+                    return
+                else:
+                    self._send(404, {"error": "not found"})
+                    return
+                self._send(200, hub.status())
+            except Exception as e:
+                log.error("POST %s: %s", p, traceback.format_exc())
+                self._send(500, {"error": str(e)})
+
+    return H
+
+
+# --------------------------------------------------------------------------
+# Updates from GitHub: only when the person presses Update
+# --------------------------------------------------------------------------
+
+def git(*args, timeout=60):
+    """Run git in the fxbox folder without flashing a console window."""
+    import subprocess
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    r = subprocess.run(["git", *args], cwd=HERE, env=env, timeout=timeout,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return r.returncode, r.stdout.decode(errors="replace").strip()
+
+
+def check_for_update(hub):
+    """Once at hub start: git fetch, and note if GitHub has something newer."""
+    try:
+        if not os.path.isdir(os.path.join(HERE, ".git")):
+            return
+        code, out = git("fetch", "--quiet")
+        if code != 0:
+            log.info("update check skipped: %s", out[-300:])
+            return
+        code, n = git("rev-list", "--count", "HEAD..@{u}")
+        if code == 0 and n.isdigit() and int(n) > 0:
+            _, msg = git("log", "-1", "--format=%s", "@{u}")
+            hub.update_available = msg or "a newer version"
+            log.info("update available: %s", hub.update_available)
+    except Exception as e:
+        log.info("update check failed: %s", e)
+
+
+def do_update():
+    """git pull --ff-only, then pip install if requirements.txt changed.
+    Returns (message, restart_needed). settings.json is never in git."""
+    if not os.path.isdir(os.path.join(HERE, ".git")):
+        return "Couldn't update: this fxbox folder isn't linked to GitHub", False
+    try:
+        code, old = git("rev-parse", "HEAD")
+    except FileNotFoundError:
+        return "Couldn't update: Git isn't installed on this computer", False
+    code, out = git("pull", "--ff-only", timeout=180)
+    log.info("git pull (exit %s): %s", code, out[-1000:])
+    if code != 0:
+        low = out.lower()
+        if "local changes" in low or "would be overwritten" in low:
+            why = "files in the fxbox folder were changed here, so it won't overwrite them"
+        elif "could not resolve host" in low or "unable to access" in low:
+            why = "no internet connection to GitHub"
+        elif "not possible to fast-forward" in low or "diverg" in low:
+            why = "this copy has its own changes that aren't on GitHub"
+        elif "no tracking information" in low or "no remote" in low:
+            why = "fxbox isn't linked to a GitHub repository yet"
+        else:
+            why = (out.splitlines() or ["unknown error"])[-1]
+        return f"Couldn't update: {why}", False
+    _, new = git("rev-parse", "HEAD")
+    if new == old:
+        return "Up to date", False
+    _, changed = git("diff", "--name-only", old, new)
+    if "requirements.txt" in changed.split():
+        if not install_requirements("listed in the updated requirements.txt"):
+            log.error("pip install after update failed")
+    _, msg = git("log", "-1", "--format=%s", "HEAD")
+    return f"Updated to: {msg}", True
+
+
+def open_app(url):
+    """Open the hub in its own app window (no tabs or address bar): Edge's
+    app mode, then Chrome's, then the normal browser."""
+    import subprocess
+    pf = [os.environ.get(v, "") for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+    candidates = [os.path.join(b, r"Microsoft\Edge\Application\msedge.exe") for b in pf] + \
+                 [os.path.join(b, r"Google\Chrome\Application\chrome.exe") for b in pf]
+    for exe in candidates:
+        if exe and os.path.isfile(exe):
+            try:
+                subprocess.Popen([exe, f"--app={url}", "--window-size=1180,940"],
+                                 close_fds=True)
+                log.info("opened app window with %s", os.path.basename(exe))
+                return
+            except Exception as e:
+                log.warning("couldn't open %s: %s", exe, e)
+    webbrowser.open(url)
+
+
+def already_running(port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(0.3)
+    try:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+    finally:
+        s.close()
+
+
+def main():
+    import argparse
+    ap = argparse.ArgumentParser(description="fxbox hub")
+    ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--phone", action="store_true",
+                    help="let a phone on your Wi-Fi open the virtual LPD8")
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args()
+
+    url = f"http://127.0.0.1:{a.port}/"
+    if already_running(a.port):
+        try:
+            import urllib.request
+            urllib.request.urlopen(url + "api/status", timeout=1).read()
+            # hub is already open in the background: just show it
+            print("fxbox hub is already running:", url)
+            if not a.no_browser:
+                open_app(url)
+        except Exception:
+            msg = (f"Something else is using port {a.port}, probably an old fxbox "
+                   "window. Close it and start the hub again.")
+            print(msg)
+            log.error(msg)
+            popup(msg)
+        return
+
+    hub = Hub()
+    srv = ThreadingHTTPServer(("0.0.0.0" if a.phone else "127.0.0.1", a.port), None)
+    done = threading.Event()
+    restart = []
+
+    def shutdown(and_restart=False):
+        time.sleep(0.2)
+        if and_restart:
+            restart.append(True)
+        hub.stop()
+        hub.midi.stop.set()
+        srv.shutdown()
+        done.set()
+
+    srv.RequestHandlerClass = make_handler(hub, shutdown)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    log.info("hub %s running at %s", VERSION, url)
+    print(f"fxbox hub running at {url}  (close it from the hub's Quit button)")
+    if a.phone:
+        print(f"Virtual LPD8 on your phone: http://{fx.lan_ip()}:{a.port}/pad")
+    if hub.settings["autostart"]:
+        hub.start()
+    if not a.no_browser:
+        open_app(url)
+    threading.Thread(target=check_for_update, args=(hub,), daemon=True).start()
+    try:
+        while not done.is_set():
+            done.wait(0.5)
+    except KeyboardInterrupt:
+        shutdown()
+    if restart:
+        # after an update: free the port, start the new hub; the open hub
+        # window reloads by itself once the new one answers
+        srv.server_close()
+        import subprocess
+        args = [sys.executable, os.path.join(HERE, "hub.py"), "--no-browser",
+                "--port", str(a.port)] + (["--phone"] if a.phone else [])
+        subprocess.Popen(args, cwd=HERE, close_fds=True,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        log.info("restarting after update")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:
+        log.error("hub crashed: %s", traceback.format_exc())
+        popup(f"fxbox hub couldn't start:\n\n{e}\n\nDetails are in fxbox.log.")
+        raise

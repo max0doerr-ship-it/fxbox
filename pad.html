@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Virtual LPD8</title>
+<style>
+  :root {
+    --bg: #111215; --body: #1c1e23; --edge: #2a2d34; --text: #e8e9ec; --dim: #8a8f99;
+    --pad: #2b2e35; --pad-on: #ff3d5a; --glow: rgba(255, 61, 90, .55);
+    --knob: #30333b; --accent: #ffb020; --ok: #3ddc84;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: none; }
+  .wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .unit { width: 100%; max-width: 980px; background: var(--body); border: 1px solid var(--edge);
+    border-radius: 18px; padding: 18px 20px 22px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; flex-wrap: wrap; }
+  .logo { font-weight: 800; letter-spacing: .12em; font-size: 18px; }
+  .logo span { color: var(--pad-on); }
+  .screen { margin-left: auto; display: flex; gap: 14px; align-items: center; background: #0a0b0d;
+    border: 1px solid var(--edge); border-radius: 8px; padding: 6px 12px;
+    font-family: ui-monospace, Consolas, monospace; }
+  .mode { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: #333; color: var(--dim); }
+  .mode.link { background: var(--ok); color: #000; }
+  .bpm { font-size: 20px; font-weight: 700; color: var(--accent); min-width: 5ch; text-align: right; }
+  .beats { display: flex; gap: 4px; }
+  .beats i { width: 9px; height: 9px; border-radius: 50%; background: #333; }
+  .beats i.on { background: var(--accent); }
+  .meter { width: 60px; height: 8px; background: #222; border-radius: 4px; overflow: hidden; }
+  .meter b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--ok), var(--accent) 70%, var(--pad-on)); }
+  .fx { color: var(--dim); font-size: 12px; min-width: 9ch; }
+  .main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; }
+  .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .pad { aspect-ratio: 1; border-radius: 10px; background: var(--pad); border: 1px solid #3a3d45;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 8px;
+    cursor: pointer; transition: background .05s, box-shadow .05s; position: relative; }
+  .pad .n { font-size: 11px; color: var(--dim); }
+  .pad .l { font-weight: 700; font-size: 12px; letter-spacing: .05em; }
+  .pad.on { background: var(--page); box-shadow: 0 0 22px var(--page); border-color: var(--page); }
+  .pad.on .n { color: #fff; }
+  .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 8px; }
+  .knob { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: ns-resize; }
+  .knob svg { width: 100%; max-width: 74px; }
+  .knob .l { font-size: 10px; color: var(--dim); letter-spacing: .06em; text-align: center; }
+  .knob .v { font-size: 11px; font-family: ui-monospace, Consolas, monospace; color: var(--accent); min-height: 1.3em; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tab { flex: 1; padding: 8px 6px; border-radius: 8px; background: var(--pad); border: 1px solid #3a3d45;
+    color: var(--dim); font-weight: 700; letter-spacing: .08em; font-size: 12px; text-align: center; cursor: pointer; }
+  .tab.sel { color: #000; background: var(--page); border-color: var(--page); }
+  .pad .l { color: var(--page); }
+  .pad.on .l { color: #fff; }
+  .pad.armed { animation: blink .25s steps(2) infinite; border-color: var(--page); }
+  @keyframes blink { 50% { background: var(--page); } }
+  .midi { margin-top: 14px; font: 12px ui-monospace, Consolas, monospace; color: var(--accent); }
+  .hint { margin-top: 6px; color: var(--dim); font-size: 12px; }
+  .off { color: var(--pad-on); }
+  @media (max-width: 720px) {
+    .main { grid-template-columns: 1fr; }
+    .screen { margin-left: 0; width: 100%; justify-content: space-between; }
+    .unit { padding: 14px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="unit">
+  <header>
+    <div class="logo">FX<span>BOX</span> <small style="font-size:11px;color:var(--dim);letter-spacing:.1em">VIRTUAL LPD8</small></div>
+    <div class="screen">
+      <span class="mode" id="mode">TAP</span>
+      <span class="bpm" id="bpm">---</span>
+      <span class="beats" id="beats"><i></i><i></i><i></i><i></i></span>
+      <span class="meter"><b id="meter"></b></span>
+      <span class="fx" id="fx">-</span>
+    </div>
+  </header>
+  <div class="main">
+    <div><div class="tabs" id="tabs"></div><div class="pads" id="pads"></div></div>
+    <div class="knobs" id="knobs"></div>
+  </div>
+  <div class="midi" id="midi">MIDI out: nothing sent yet</div>
+  <div class="hint" id="hint">Pads: hold with mouse, finger, or keys 1–8. Knobs: drag up/down, scroll to fine-tune, double-click to reset.</div>
+</div></div>
+<script>
+const CFG = /*CONFIG*/null || {
+  pages: [["FX",["ECHO","REVERB","ROLL","BASS KILL","ECHO OUT","BUILD","BACKSPIN","VINYL STOP"]]],
+  release: ["ECHO OUT","BACKSPIN","VINYL STOP"],
+  knobs: ["FILTER","ECHO TIME","FEEDBACK","FX LEVEL","ROLL LEN","VERB SIZE","BUILD LEN","CRUSH"],
+  defaults: [0.5,0.4,0.45,0.75,0.5,0.6,0.45,0.0],
+  padNotes: [36,37,38,39,40,41,42,43],
+  knobCCs: [1,2,3,4,5,6,7,8]
+};
+// Everything this page does goes out as the same MIDI an LPD8 sends
+const midiLog = [];
+function sendMidi(msg) {
+  post("/midi", msg);
+  const txt = msg.type === "control_change"
+    ? `CC ${msg.control} = ${msg.value}`
+    : `${msg.type === "note_on" ? "NOTE ON " : "NOTE OFF"} ${msg.note}  vel ${msg.velocity}`;
+  midiLog.unshift(txt); midiLog.length = Math.min(midiLog.length, 1);
+  document.getElementById("midi").textContent = "MIDI out: " + midiLog[0];
+}
+const PAGE_COLORS = ["#ff3d5a", "#ffb020", "#39a8ff"];
+const post = (path, body) => fetch(path, {method: "POST", body: JSON.stringify(body)}).catch(() => {});
+const padEls = [], knobEls = [], knobVals = [...CFG.defaults];
+const localHeld = new Map();     // pad index -> effect name it was pressed as
+const dragging = new Set();
+let pageSetAt = 0, page = 0, serverHeld = new Set(), armed = null;
+
+// LPD8 layout: pads 5-8 on top, 1-4 on the bottom; same for knobs
+const order = [4,5,6,7,0,1,2,3];
+
+const tabs = document.getElementById("tabs");
+if (CFG.pages.length < 2) tabs.style.display = "none";
+CFG.pages.forEach(([name], p) => {
+  const t = document.createElement("div");
+  t.className = "tab"; t.textContent = `${p+1} ${name}`;
+  t.addEventListener("pointerdown", e => { e.preventDefault(); setPage(p); });
+  tabs.appendChild(t);
+});
+function setPage(p, send = true) {
+  page = p;
+  document.querySelector(".unit").style.setProperty("--page", PAGE_COLORS[p]);
+  [...tabs.children].forEach((t, j) => t.classList.toggle("sel", j === p));
+  CFG.pages[p][1].forEach((nm, i) => padEls[i].querySelector(".l").textContent = nm);
+  paintPads();
+  pageSetAt = Date.now();
+}
+
+order.forEach(i => {
+  const el = document.createElement("div");
+  el.className = "pad";
+  el.innerHTML = `<span class="n">PAD ${i+1}</span><span class="l"></span>`;
+  const down = e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); press(i, true); };
+  const up = e => { e.preventDefault(); press(i, false); };
+  el.addEventListener("pointerdown", down);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointercancel", up);
+  el.addEventListener("lostpointercapture", up);
+  document.getElementById("pads").appendChild(el);
+  padEls[i] = el;
+});
+
+function paintPads() {
+  const names = CFG.pages[page][1];
+  const local = new Set(localHeld.values());
+  padEls.forEach((el, i) => {
+    const nm = names[i];
+    const on = local.has(nm) || serverHeld.has(nm);
+    el.classList.toggle("armed", on && armed === nm);
+    el.classList.toggle("on", on && armed !== nm);
+  });
+}
+
+function press(i, on) {
+  if (on === localHeld.has(i)) return;
+  if (on) localHeld.set(i, CFG.pages[page][1][i]); else localHeld.delete(i);
+  paintPads();
+  sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
+}
+
+addEventListener("keydown", e => {
+  if (e.key === "Tab" && CFG.pages.length > 1) { e.preventDefault(); if (!e.repeat) setPage((page + 1) % CFG.pages.length); return; }
+  const i = "12345678".indexOf(e.key);
+  if (i >= 0 && !e.repeat) press(i, true);
+});
+addEventListener("keyup", e => {
+  const i = "12345678".indexOf(e.key);
+  if (i >= 0) press(i, false);
+});
+addEventListener("blur", () => [...localHeld.keys()].forEach(i => press(i, false)));
+
+function knobSVG() {
+  return `<svg viewBox="0 0 60 60">
+    <path d="M14.4 45.6 A22 22 0 1 1 45.6 45.6" fill="none" stroke="#2a2d34" stroke-width="4" stroke-linecap="round"/>
+    <path class="arc" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="30" cy="30" r="15" fill="var(--knob)" stroke="#444852"/>
+    <line class="ptr" x1="30" y1="30" x2="30" y2="18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>`;
+}
+function drawKnob(i) {
+  const v = knobVals[i], el = knobEls[i];
+  const a0 = -135, a = a0 + 270 * v;
+  el.querySelector(".ptr").setAttribute("transform", `rotate(${a} 30 30)`);
+  const rad = d => (d - 90) * Math.PI / 180;
+  const p = d => [30 + 22 * Math.cos(rad(d)), 30 + 22 * Math.sin(rad(d))];
+  const [x0, y0] = p(a0), [x1, y1] = p(a);
+  el.querySelector(".arc").setAttribute("d",
+    v < 0.005 ? "" : `M${x0} ${y0} A22 22 0 ${270 * v > 180 ? 1 : 0} 1 ${x1} ${y1}`);
+}
+let sendTimer = {};
+function setKnob(i, v) {
+  knobVals[i] = Math.min(1, Math.max(0, v));
+  drawKnob(i);
+  if (!sendTimer[i]) sendTimer[i] = setTimeout(() => { sendTimer[i] = 0; sendMidi({type: "control_change", control: CFG.knobCCs[i], value: Math.round(knobVals[i] * 127)}); }, 15);
+}
+
+setPage(0, false);
+
+// knobs: K1-K4 on top, K5-K8 below, like the LPD8
+[0,1,2,3,4,5,6,7].forEach(i => {
+  const el = document.createElement("div");
+  el.className = "knob";
+  el.innerHTML = knobSVG() + `<span class="v"></span><span class="l">K${i+1} ${CFG.knobs[i]}</span>`;
+  knobEls[i] = el;
+  let y0 = 0, v0 = 0;
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    y0 = e.clientY; v0 = knobVals[i]; dragging.add(i);
+  });
+  el.addEventListener("pointermove", e => {
+    if (!dragging.has(i)) return;
+    setKnob(i, v0 + (y0 - e.clientY) / 180);
+  });
+  const end = () => dragging.delete(i);
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("wheel", e => { e.preventDefault(); setKnob(i, knobVals[i] - Math.sign(e.deltaY) * 0.01); }, {passive: false});
+  el.addEventListener("dblclick", () => setKnob(i, CFG.defaults[i]));
+  document.getElementById("knobs").appendChild(el);
+  drawKnob(i);
+});
+
+// Poll the engine for tempo, levels, and the real LPD8's state
+let fails = 0;
+async function poll() {
+  try {
+    const s = await (await fetch("/state", {cache: "no-store"})).json();
+    fails = 0;
+    document.getElementById("bpm").textContent = s.bpm.toFixed(1);
+    const m = document.getElementById("mode");
+    m.textContent = s.mode; m.classList.toggle("link", s.mode === "LINK");
+    const b = Math.floor(s.beat) % 4;
+    [...document.getElementById("beats").children].forEach((d, j) => d.classList.toggle("on", j === b));
+    document.getElementById("meter").style.width = Math.min(100, s.level * 100) + "%";
+    document.getElementById("fx").textContent = s.active.join(" ") || "-";
+    serverHeld = new Set(s.held); armed = s.armed;
+    if (s.page !== page && Date.now() - pageSetAt > 500) setPage(s.page, false); else paintPads();
+    s.knobs.forEach((v, i) => {
+      if (!dragging.has(i) && !sendTimer[i] && Math.abs(v - knobVals[i]) > 0.002) { knobVals[i] = v; drawKnob(i); }
+      knobEls[i].querySelector(".v").textContent = s.labels[i];
+    });
+    document.getElementById("hint").classList.remove("off");
+  } catch (e) {
+    if (++fails > 5) {
+      const h = document.getElementById("hint");
+      h.textContent = "Lost connection to fxbox. Is it still running?"; h.classList.add("off");
+    }
+  }
+  setTimeout(poll, 80);
+}
+poll();
+</script>
+</body>
+</html>
