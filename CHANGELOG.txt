@@ -3,6 +3,53 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 3.3  (3 Dec 2026)  -  tighter sync, better sound, panic, cheat sheet
+--------------------------------------------------------------------------
+No new Python packages needed. Press Update in the hub to get it.
+
+Tighter sync with Serato
+  - With Link on, fxbox now corrects for the audio delay of your sound
+    card, so echoes, rolls and the release FX land on Serato's beat
+    instead of a few milliseconds off.
+  - No Link? fxbox now finds the BPM and the beat by itself by listening
+    to the music coming in from your audio interface. The hub shows
+    SYNC: LISTENING. (In tests: within 0.05 BPM and about 2 ms of the
+    beat.) Link still wins when it's on, because it's the tightest.
+  - TAP button and a BPM box in the hub's Tempo tile for setting the
+    tempo by hand. AUTO goes back to Link / listening.
+  - "Sync nudge" slider in Audio setup: moves the effects a few ms
+    earlier or later if they still feel off against Serato.
+  - The status line now gives the right Serato steps for Link:
+    Setup > DJ Preferences, turn on Sync and Snap to Beatgrid, then click
+    Link at the top left (the GRV6 must be plugged in).
+
+Better sounding effects
+  - ECHO: each repeat gets a little darker and thinner like a hardware
+    echo, bounces left/right, soft-saturates instead of clipping, and
+    turning ECHO TIME crossfades instead of clicking.
+  - FILTER (knob 1): steeper 24 dB DJ-mixer style filter with resonance
+    that builds as you turn further, and smooth sweeps with no steps.
+    The BUILD sweep gets the same resonant filter.
+  - ROLL: no more click at the loop point, and the roll fades in and out
+    smoothly when you press and let go.
+  - ECHO OUT, BACKSPIN, VINYL STOP: the track fades back in when you let
+    go instead of snapping in with a click.
+
+PANIC
+  - Hit pads 4 and 8 together (the right-hand column) to stop every
+    effect at once: echo and reverb tails fade out in a few ms, and roll,
+    build, backspin, vinyl stop and echo out stop.
+  - FILTER and CRUSH switch off too, until you turn those knobs again.
+    Pads you're still holding stay silent until you let them go.
+  - The hub flashes PANIC. The test pad has a PANIC button that sends the
+    same two notes as the real LPD8 (or press keys 4 and 8).
+
+Cheat sheet
+  - "Cheat sheet" button in the hub: every pad and knob on one page,
+    laid out like the LPD8, plus PANIC and how to stay in time.
+  - Print button on the sheet: fits one A4 page, landscape.
+
+
 VERSION 3.2  (3 Dec 2026)  -  the hub
 -------------------------------------
 Installed on the laptop on 3 Dec 2026 (old 3.1 files replaced,

@@ -49,6 +49,18 @@
   .tknobs label { font-size: 11px; color: var(--dim); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tknobs input { width: 100%; accent-color: var(--amber); }
   @media (max-width: 860px) { .tpad { grid-template-columns: 1fr; } }
+  .panicbtn { margin-top: 10px; width: 100%; background: #3a1018; border: 1px solid var(--red); color: #ffb3bf;
+    border-radius: 9px; padding: 9px; font-weight: 800; letter-spacing: .1em; cursor: pointer; user-select: none; touch-action: none; }
+  .panicbtn.on { background: var(--red); color: #fff; }
+  .flash { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--red); color: #fff;
+    font-weight: 800; letter-spacing: .1em; padding: 10px 22px; border-radius: 10px; box-shadow: 0 8px 30px rgba(255,61,90,.5);
+    opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 9; }
+  .flash.show { opacity: 1; }
+  .tempoctl { display: flex; gap: 5px; margin-top: 8px; }
+  .btn.sm { padding: 4px 8px; font-size: 11px; font-weight: 700; border-radius: 6px; }
+  .btn.sm.sel { background: var(--amber); border-color: var(--amber); color: #1a1200; }
+  .tempoctl input { width: 64px; background: var(--field); border: 1px solid #3a3d45; border-radius: 6px; color: var(--text); padding: 3px 6px; font: 12px ui-monospace, Consolas, monospace; }
+  input[type=range].nudge { width: 100%; accent-color: var(--blue); }
   .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
   .card { background: var(--card); border: 1px solid var(--edge); border-radius: 14px; padding: 16px 18px; min-width: 0; }
   .card h2 { margin: 0 0 12px; font-size: 12px; letter-spacing: .12em; color: var(--dim); font-weight: 700; }
@@ -98,6 +110,7 @@
 </style>
 </head>
 <body>
+<div class="flash" id="flash">PANIC · ALL EFFECTS OFF</div>
 <div class="wrap">
   <header>
     <div class="logo">FX<span>BOX</span> <span class="ver" id="ver"></span></div>
@@ -112,17 +125,23 @@
     <section class="card c12" id="testCard">
       <h2>TEST PAD <span style="font-weight:400;letter-spacing:0">· a virtual LPD8: sends exactly the same MIDI as the real one</span></h2>
       <div class="tpad">
-        <div class="tpads" id="tpads"></div>
+        <div><div class="tpads" id="tpads"></div>
+          <button class="panicbtn" id="tpanic">PANIC · pads 4 + 8 together</button></div>
         <div class="tknobs" id="tknobs"></div>
       </div>
-      <div class="note">Pads: hold with the mouse, or keys 1–8. Knobs: drag the sliders. Double-click a slider to reset it.</div>
+      <div class="note">Pads: hold with the mouse, or keys 1–8. Knobs: drag the sliders. Double-click a slider to reset it. PANIC presses pads 4 and 8 together, just like you would on the LPD8 (or press keys 4 and 8).</div>
     </section>
 
     <section class="card c12">
       <h2>NOW</h2>
       <div class="tiles">
         <div class="tile"><div class="k">TEMPO</div><div class="v bpm" id="bpm">—</div>
-          <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div></div>
+          <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
+          <div class="tempoctl">
+            <button class="btn sm" id="tap" title="Click on the beat a few times">TAP</button>
+            <input id="bpmIn" type="number" min="50" max="220" step="0.1" title="Type the BPM">
+            <button class="btn sm" id="auto" title="Follow Serato Link, or find the beat in the music">AUTO</button>
+          </div></div>
         <div class="tile"><div class="k">SYNC</div><div class="v" id="sync">—</div><div class="s" id="syncSub"></div></div>
         <div class="tile"><div class="k">LPD8</div><div class="v" id="lpd">—</div><div class="s" id="lpdSub"></div></div>
         <div class="tile"><div class="k">AUDIO</div><div class="v" id="cpu">—</div><div class="s" id="audioSub"></div></div>
@@ -158,11 +177,16 @@
         <option value="1024">1024 (safest)</option></select></div>
       <div class="note">Changes apply straight away. Pick the <b>Windows WASAPI</b> versions of your devices for the lowest delay. For your real mix, the input is the interface the GRV6 master out is plugged into.</div>
       <label class="check"><input type="checkbox" id="autostart"> Start the effects as soon as the hub opens</label>
+      <div class="row" style="margin-top:12px"><label>Sync nudge</label>
+        <div><input type="range" class="nudge" id="nudge" min="-80" max="80" step="5">
+          <div class="note" id="nudgeTxt"></div></div></div>
+      <div class="note">fxbox already corrects for the audio delay. If echoes or rolls still sound a touch early or late against Serato, slide this (double-click to reset).</div>
     </section>
 
     <section class="card c5">
       <h2>OPEN</h2>
       <div class="links">
+        <button class="btn" id="cheat"><b>Cheat sheet</b></button>
         <button class="btn" id="toggleTest">Hide test pad</button>
         <button class="btn" id="showLog">Changelog</button>
         <button class="btn" id="showErr">Error log</button>
@@ -181,7 +205,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let S = null, devices = [], busy = false, devErr = "", updMsg = null;
+let S = null, devices = [], busy = false, devErr = "", updMsg = null, nudgeBusy = 0, lastPanic = null;
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {cache: "no-store"} :
@@ -251,11 +275,17 @@ function render() {
   $("bpm").textContent = s.running ? s.bpm.toFixed(1) : "—";
   const b = Math.floor(s.beat) % 4;
   [...$("beats").children].forEach((d, j) => d.classList.toggle("on", s.running && j === b));
-  if (!s.settings.link) { $("sync").textContent = "OFF"; $("syncSub").textContent = "Link is turned off"; }
+  const manual = s.settings.tempo === "manual";
+  if (manual) { $("sync").textContent = "MANUAL"; $("syncSub").textContent = "your tapped / typed BPM · AUTO to go back"; }
+  else if (s.settings.link && s.link_peers > 0) { $("sync").textContent = "LINK"; $("syncSub").textContent = `locked to Serato's beat` + (s.running ? ` · ${Math.abs(s.sync_ms)} ms delay fixed` : ""); }
+  else if (s.running && s.mode === "AUTO") { $("sync").textContent = "LISTENING"; $("syncSub").textContent = "beat found in the music (Link is off)"; }
+  else if (s.running && s.settings.source === "input") { $("sync").textContent = "SEARCHING"; $("syncSub").textContent = "listening for a clear beat…"; }
+  else if (!s.settings.link) { $("sync").textContent = "OFF"; $("syncSub").textContent = "Link is turned off"; }
   else if (!s.link_available) { $("sync").textContent = "NO LINK"; $("syncSub").textContent = "Link library missing, run install.bat"; }
-  else if (s.link_peers > 0) { $("sync").textContent = "LINK"; $("syncSub").textContent = `following Serato (${s.link_peers} app${s.link_peers > 1 ? "s" : ""})`; }
-  else { $("sync").textContent = "WAITING"; $("syncSub").textContent = "turn on Link in Serato"; }
-  $("sync").style.color = s.link_peers > 0 ? "var(--green)" : "var(--amber)";
+  else { $("sync").textContent = "WAITING"; $("syncSub").textContent = "turn on Link in Serato (see Cheat sheet)"; }
+  $("sync").style.color = (!manual && (s.link_peers > 0 || (s.running && s.mode === "AUTO"))) ? "var(--green)" : "var(--amber)";
+  $("auto").classList.toggle("sel", !manual); $("tap").classList.toggle("sel", manual);
+  if (document.activeElement !== $("bpmIn")) $("bpmIn").value = (s.running ? s.bpm : s.settings.manual_bpm).toFixed(1);
 
   const m = s.midi;
   if (m.connected.length) { $("lpd").textContent = "CONNECTED"; $("lpd").style.color = "var(--green)"; $("lpdSub").textContent = m.connected.join(", "); }
@@ -295,6 +325,15 @@ function render() {
   $("inRow").style.opacity = s.settings.source === "input" ? 1 : .45;
   $("input").disabled = s.settings.source !== "input";
   $("autostart").checked = !!s.settings.autostart;
+  if (!(Date.now() - nudgeBusy < 800)) $("nudge").value = s.settings.sync_nudge || 0;
+  const nv = +$("nudge").value;
+  $("nudgeTxt").textContent = nv === 0 ? "0 ms (no nudge)" : `${Math.abs(nv)} ms ${nv > 0 ? "later" : "earlier"}`;
+
+  // PANIC flash
+  if (s.panic_at && s.panic_at !== lastPanic) {
+    if (lastPanic !== null) { $("flash").classList.add("show"); setTimeout(() => $("flash").classList.remove("show"), 1400); }
+    lastPanic = s.panic_at;
+  } else if (lastPanic === null) lastPanic = s.panic_at || 0;
 }
 
 async function poll() {
@@ -321,6 +360,14 @@ $("input").onchange = e => act("/api/settings", {input: e.target.value});
 $("output").onchange = e => act("/api/settings", {output: e.target.value});
 $("block").onchange = e => act("/api/settings", {block: +e.target.value});
 $("autostart").onchange = e => act("/api/settings", {autostart: e.target.checked});
+$("nudge").oninput = e => { nudgeBusy = Date.now(); render(); };
+$("nudge").onchange = e => { nudgeBusy = Date.now(); act("/api/settings", {sync_nudge: +e.target.value}); };
+$("nudge").ondblclick = e => { e.target.value = 0; act("/api/settings", {sync_nudge: 0}); };
+$("tap").onclick = () => act("/api/tap");
+$("auto").onclick = () => act("/api/settings", {tempo: "auto"});
+$("bpmIn").onchange = e => { const v = parseFloat(e.target.value); if (v >= 50 && v <= 220) act("/api/settings", {tempo: "manual", manual_bpm: v}); };
+$("bpmIn").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
+$("cheat").onclick = () => window.open("/cheatsheet", "fxboxcheat", "width=1060,height=800");
 $("rescan").onclick = async () => { await act("/api/rescan"); await loadDevices(); };
 // ---- Test pad: a virtual LPD8 built into the hub ---------------------------
 // Sends through the same POST /midi as the /pad page, so the hub handles it
@@ -341,6 +388,12 @@ const tPadEls = [], tKnobEls = [], tHeld = new Set(), tBusy = {};
     el.addEventListener(ev, e => { e.preventDefault(); tPress(i, false); });
   $("tpads").appendChild(el); tPadEls[i] = el;
 });
+// PANIC: the same two notes the LPD8 sends when you hit pads 4 and 8 together
+const tp = $("tpanic");
+tp.addEventListener("pointerdown", e => { e.preventDefault(); tp.setPointerCapture?.(e.pointerId);
+  tp.classList.add("on"); tPress(3, true); tPress(7, true); });
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
+  tp.addEventListener(ev, () => { tp.classList.remove("on"); tPress(3, false); tPress(7, false); });
 function tPress(i, on) {
   if (on === tHeld.has(i)) return;
   on ? tHeld.add(i) : tHeld.delete(i);

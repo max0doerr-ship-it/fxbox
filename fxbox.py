@@ -85,6 +85,11 @@ VINYL_STOP_LEN = 2.0     # beats
 # Isolator crossover points (Hz)
 ISO_LOW, ISO_HIGH = 250.0, 2500.0
 
+# PANIC: press these two pads together (pads 4 and 8, the right-hand column)
+# to stop every effect at once. Indexes are 0-based.
+PANIC_COMBO = (3, 7)
+PANIC_TEXT = "Pads 4 + 8 together"
+
 
 def pick(options, v):
     """Map a 0..1 knob value onto a list of options."""
@@ -110,6 +115,8 @@ class Controls:
         self.counter = 0
         self.knobs = list(KNOB_DEFAULTS)
         self.events = []            # one-off events: "tap", "panic"
+        self.bypass = set()         # knobs PANIC switched off until they're moved
+        self.panic_at = 0.0         # time of the last PANIC (for the hub)
         self.lock = threading.Lock()
 
     def set_page(self, p):
@@ -128,6 +135,10 @@ class Controls:
                     return
                 name = PAGES[PAGE_ORDER[self.page]][i]
                 self.owners[key] = name
+                down = {idx for (_, idx), nm in self.owners.items()}
+                if all(p in down for p in PANIC_COMBO):
+                    self._panic_locked()
+                    return
                 self.counter += 1
                 self.held[name] = self.counter
                 if name == "TAP":
@@ -138,6 +149,20 @@ class Controls:
                 name = self.owners.pop(key, None)
                 if name and name not in self.owners.values():
                     self.held.pop(name, None)
+
+    def _panic_locked(self):
+        """Stop everything. Pads still being held stay silent until they're
+        let go, and FILTER and CRUSH stay off until those knobs are turned."""
+        for k in self.owners:
+            self.owners[k] = None
+        self.held.clear()
+        self.bypass = {KNOB_NAMES.index("FILTER"), KNOB_NAMES.index("CRUSH")}
+        self.panic_at = time.time()
+        self.events.append(("panic", time.monotonic()))
+
+    def panic(self):
+        with self.lock:
+            self._panic_locked()
 
     def hold(self, name, on):
         """Hold an effect by name (used by the offline test)."""
@@ -155,6 +180,7 @@ class Controls:
     def knob(self, i, v):
         if 0 <= i < 8:
             self.knobs[i] = float(min(1.0, max(0.0, v)))
+            self.bypass.discard(i)          # turning a knob brings it back after PANIC
 
     def push(self, ev):
         with self.lock:
@@ -167,6 +193,14 @@ class Controls:
 
     def k(self, name):
         return self.knobs[KNOB_NAMES.index(name)]
+
+    def fx_k(self, name):
+        """Knob value as the effects hear it: FILTER sits in the middle (off)
+        and CRUSH at zero while PANIC has them switched off."""
+        i = KNOB_NAMES.index(name)
+        if i in self.bypass:
+            return 0.5 if name == "FILTER" else 0.0
+        return self.knobs[i]
 
 
 # --------------------------------------------------------------------------
@@ -222,16 +256,30 @@ class LinkClock:
 # DSP building blocks
 # --------------------------------------------------------------------------
 
-class Delay:
-    """Stereo ring buffer delay with feedback, safe for any block size."""
+class EchoLine:
+    """Stereo ping-pong echo, closer to a hardware DJ echo than a plain delay:
+    - each repeat gets a bit darker and thinner (filters in the feedback loop)
+    - soft tape-style saturation stops loud feedback from clipping
+    - repeats bounce left / right
+    - changing the echo time crossfades instead of clicking"""
 
-    def __init__(self, max_samples, channels=2):
-        self.buf = np.zeros((max_samples, channels), dtype=np.float32)
+    XFADE = 512                      # samples to crossfade on a time change
+
+    def __init__(self, max_samples, sr, pingpong=True):
+        self.buf = np.zeros((max_samples, 2), dtype=np.float32)
         self.n = max_samples
         self.w = 0
+        self.d = None
+        self.pingpong = pingpong
+        self.hp = butter(1, 140 / (sr / 2), "highpass", output="sos")
+        self.lp = butter(2, 5200 / (sr / 2), "lowpass", output="sos")
+        self.zhp = np.zeros((1, 2, 2))
+        self.zlp = np.zeros((1, 2, 2))
 
     def clear(self):
         self.buf[:] = 0
+        self.zhp[:] = 0
+        self.zlp[:] = 0
 
     def _read(self, d, length):
         idx = (self.w - d + np.arange(length)) % self.n
@@ -243,15 +291,34 @@ class Delay:
         self.w = (self.w + len(x)) % self.n
 
     def process(self, x, d, fb):
-        """y = x delayed by d samples; buffer gets x + fb*y (feedback)."""
+        """Returns the echoes of x, d samples apart, each fb times quieter."""
         d = int(max(1, min(self.n - 1, d)))
+        old = self.d if self.d is not None else d
+        self.d = d
         out = np.empty_like(x)
         i = 0
         while i < len(x):
-            m = min(d, len(x) - i)
+            m = min(d, old, len(x) - i)
             y = self._read(d, m)
+            if old != d:                       # echo time changed: crossfade
+                f = min(m, self.XFADE)
+                g = np.linspace(0, 1, f, endpoint=False, dtype=np.float32)[:, None]
+                y[:f] = self._read(old, f) * (1 - g) + y[:f] * g
+                old = d
+            # feedback path: thinner and darker each time round, soft clip
+            fbk, self.zhp = sosfilt(self.hp, y, axis=0, zi=self.zhp)
+            fbk, self.zlp = sosfilt(self.lp, fbk, axis=0, zi=self.zlp)
+            fbk = np.tanh(fb * 1.15 * fbk) / 1.15
+            xin = x[i:i + m]
+            if self.pingpong:
+                mono = 0.5 * (xin[:, 0] + xin[:, 1])
+                xin = np.stack([mono, np.zeros_like(mono)], axis=1)
+                fbk = fbk[:, ::-1]             # bounce to the other side
+            self._write((xin + fbk).astype(np.float32))
+            if self.pingpong:                  # not hard left/right
+                y = np.stack([0.72 * y[:, 0] + 0.28 * y[:, 1],
+                              0.28 * y[:, 0] + 0.72 * y[:, 1]], axis=1) * 1.35
             out[i:i + m] = y
-            self._write(x[i:i + m] + fb * y)
             i += m
         return out
 
@@ -362,6 +429,57 @@ class Biquad:
 
     def reset(self):
         self.zi[:] = 0
+
+
+def rbj(kind, fc, q, sr):
+    """Biquad coefficients (Audio EQ Cookbook) for a low- or high-pass."""
+    w = 2 * math.pi * fc / sr
+    cw, al = math.cos(w), math.sin(w) / (2 * q)
+    if kind == "lowpass":
+        b = [(1 - cw) / 2, 1 - cw, (1 - cw) / 2]
+    else:
+        b = [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2]
+    a0 = 1 + al
+    return (np.array(b) / a0, np.array([1, -2 * cw / a0, (1 - al) / a0]))
+
+
+class DJFilter:
+    """A DJ-mixer style sweep filter: 24 dB/oct, with resonance that grows the
+    further you turn, and the cutoff glides smoothly inside each block so a
+    fast knob turn sweeps instead of stepping."""
+
+    SUB = 64                             # update the cutoff every 64 samples
+
+    def __init__(self, kind, sr, start):
+        self.kind, self.sr = kind, sr
+        self.fc = start
+        self.key = self.co = None
+        self.z1 = np.zeros((2, 2))
+        self.z2 = np.zeros((2, 2))
+
+    def process(self, x, fc, q):
+        n = len(x)
+        fc = float(min(self.sr * 0.45, max(10.0, fc)))
+        lo, hi = math.log(self.fc), math.log(fc)
+        out = np.empty_like(x, dtype=np.float64)
+        steps = max(1, (n + self.SUB - 1) // self.SUB)
+        for j in range(steps):
+            a, b = j * self.SUB, min(n, (j + 1) * self.SUB)
+            f = math.exp(lo + (hi - lo) * (j + 1) / steps)
+            key = (round(f, 2), q)
+            if key != self.key:              # only recompute when it moves
+                self.key = key
+                self.co = (rbj(self.kind, f, q, self.sr), rbj(self.kind, f, 0.54, self.sr))
+            (b1, a1), (b2, a2) = self.co
+            y, self.z1 = lfilter(b1, a1, x[a:b], axis=0, zi=self.z1)
+            y, self.z2 = lfilter(b2, a2, y, axis=0, zi=self.z2)
+            out[a:b] = y
+        self.fc = fc
+        return out
+
+    def reset(self):
+        self.z1[:] = 0
+        self.z2[:] = 0
 
 
 def ramp(a, b, n):
@@ -479,15 +597,21 @@ class Engine:
         self.bpm = bpm
         self.beat = 0.0              # running beat position
         self.link = link
-        self.mode = "TAP"
+        self.mode = "DEMO"
         self.demo = DemoBeat(sr) if demo else None
         self.taps = []
+        # seconds to add to Link's beat so the effects line up with what you
+        # hear (set by the hub from the audio delay, plus your sync nudge)
+        self.sync_offset = 0.0
+        self.nudge = 0.0             # seconds: + moves the effects later
+        self.tempo_pref = "auto"     # "auto" (Link, else listen) or "manual"
+        self.detected = None         # beat found by BeatDetector
 
-        self.echo = Delay(int(sr * 4.5))
-        self.eout = Delay(int(sr * 4.5))   # always records, plays on ECHO OUT
+        self.echo = EchoLine(int(sr * 4.5), sr)
+        self.eout = EchoLine(int(sr * 4.5), sr)   # always records, plays on ECHO OUT
         self.verb = Reverb(sr)
-        self.lpf = Biquad("lowpass", sr)
-        self.hpf = Biquad("highpass", sr)
+        self.lpf = DJFilter("lowpass", sr, 20000.0)
+        self.hpf = DJFilter("highpass", sr, 10.0)
         self.noise_hp = Biquad("highpass", sr)
         self.iso = Isolator(sr)
         self.rng = np.random.default_rng(7)
@@ -511,27 +635,53 @@ class Engine:
         self.echo_time = 1/2
         self.build_start = None
         self.roll = None             # (length in beats, start sample)
+        self.roll_mix = 0.0
         self.rel = None              # release FX state
+        self.was_firing = False
         self.prev = {}
         self.level = 0.0
         self.active = []
 
     # ---- tempo -----------------------------------------------------------
+    # Where the beat comes from, best first:
+    #   LINK    Serato's own beat over Ableton Link (tightest)
+    #   AUTO    found by listening to the music coming in (no Link needed)
+    #   MANUAL  the BPM you tapped or typed in the hub
+    #   DEMO    the demo beat's own tempo
     def _tempo(self, n):
         spb = 60.0 / self.bpm
-        self.beat += n / self.sr / spb
-        if self.link and self.link.ok and self.link.peers() > 0:
-            tb = self.link.tempo_beat()
-            if tb:
-                self.mode = "LINK"
-                self.bpm = tb[0]
-                err = tb[1] - self.beat
-                if abs(err) > 0.5:
-                    self.beat = tb[1]           # big jump: snap
-                else:
-                    self.beat += err * 0.1      # small drift: ease in
+        self.beat += n / self.sr / spb          # beat at the start of the next block
+        if self.tempo_pref != "manual":
+            if self.link and self.link.ok and self.link.peers() > 0:
+                tb = self.link.tempo_beat()
+                if tb:
+                    self.mode = "LINK"
+                    self.bpm = tb[0]
+                    # Link's beat right now, moved by the audio delay so it
+                    # matches the beat of the music in this block
+                    target = tb[1] + (self.sync_offset - self.nudge) * tb[0] / 60.0
+                    self._ease(target)
+                    return
+            d = self.detected
+            if d is not None and self.demo is None:
+                self.mode = "AUTO"
+                self.bpm = d["bpm"]
+                spbs = self.sr * 60.0 / d["bpm"]
+                target = d["beat"] + (self.abs + n - d["abs"]) / spbs - self.nudge * d["bpm"] / 60.0
+                self._ease(target)
                 return
-        self.mode = "TAP"
+        self.mode = "MANUAL" if (self.tempo_pref == "manual" or self.demo is None) else "DEMO"
+
+    def _ease(self, target):
+        err = target - self.beat
+        if abs(err) > 0.25:
+            self.beat = target          # big jump (tempo nudge, new track): snap
+        else:
+            self.beat += err * 0.15     # small timing wobble: ease in
+
+    def set_manual_bpm(self, bpm):
+        if 50 <= bpm <= 220:
+            self.bpm = float(bpm)
 
     def _tap(self, when):
         self.taps = [t for t in self.taps if when - t < 2.5] + [when]
@@ -570,14 +720,12 @@ class Engine:
         """x: (n, 2) float32 input (ignored in demo mode). Returns (n, 2)."""
         n = len(x)
         c = self.c
+        panic = False
         for ev, when in c.pop_events():
             if ev == "tap":
                 self._tap(when)
             elif ev == "panic":
-                self.echo.clear()
-                self.verb.clear()
-                self.eout_gain = 0.0
-                self.echo_send = self.verb_send = 0.0
+                panic = True
 
         beat0 = self.beat
         self._tempo(n)
@@ -596,7 +744,9 @@ class Engine:
         abs_pos = self.abs + np.arange(n)
         sig = x
 
-        # ---- ROLL (beat-step): repeats a slice that starts on the beat grid --
+        # ---- ROLL: repeats a slice that starts on the beat grid ---------------
+        # Each repeat crossfades from where the last one would have carried on,
+        # so the loop point doesn't click, and the roll fades in and out.
         rname = self._latest(held, list(STEP_ROLL) + ["ROLL"])
         if rname:
             L = STEP_ROLL.get(rname) or pick(ROLL_LENS, c.k("ROLL LEN"))
@@ -604,12 +754,23 @@ class Engine:
                 start_beat = math.floor(beat0 / L) * L
                 start = self.abs - int(round((beat0 - start_beat) * spbs))
                 self.roll = (L, start)
+        r_target = 1.0 if rname else 0.0
+        if self.roll is not None and (rname or self.roll_mix > 0):
+            L, start = self.roll
             Ls = max(64, int(round(L * spbs)))
-            start = self.roll[1]
-            k = (abs_pos - start) % Ls
-            fade = np.minimum(1.0, np.minimum(k, Ls - k) / 48.0)[:, None].astype(np.float32)
-            sig = self.hist[(start + k) % self.hn] * fade
-        else:
+            rel = abs_pos - start
+            k = rel % Ls
+            loop = self.hist[(start + k) % self.hn]
+            F = max(1, min(Ls // 4, int(0.006 * self.sr)))
+            wrap = (k < F) & (rel >= Ls)
+            if wrap.any():
+                g = np.minimum(1.0, k / F)[:, None].astype(np.float32)
+                cont = self.hist[(start + Ls + k) % self.hn]
+                loop = np.where(wrap[:, None], loop * g + cont * (1 - g), loop)
+            mix = ramp(self.roll_mix, r_target, n)
+            sig = sig * (1 - mix) + loop * mix
+        self.roll_mix = r_target
+        if not rname:
             self.roll = None
 
         # ---- RELEASE FX: arm on press, fire on the next beat -----------------
@@ -631,6 +792,9 @@ class Engine:
             else:
                 f = 0
         firing = self.rel is not None and self.rel["fire_abs"] is not None
+        if self.was_firing and not firing:
+            sig = sig * ramp(0.0, 1.0, n)       # track comes back without a click
+        self.was_firing = firing
 
         # echo out: the eout line always records the last half beat, so when it
         # fires the echoes start straight away
@@ -681,26 +845,31 @@ class Engine:
             self.build_start = None
 
         # ---- FILTER knob and build-up sweep --------------------------------
-        fv = c.k("FILTER")
+        fv = c.fx_k("FILTER")
         lp_target, hp_target = 20000.0, 10.0
+        depth = 0.0                              # how far from the middle, 0..1
         if fv < 0.47:
-            lp_target = 20000.0 * (150 / 20000) ** ((0.47 - fv) / 0.47)
+            depth = (0.47 - fv) / 0.47
+            lp_target = 20000.0 * (120 / 20000) ** (depth ** 0.85)
         elif fv > 0.53:
-            hp_target = 10.0 * (6000 / 10.0) ** ((fv - 0.53) / 0.47)
+            depth = (fv - 0.53) / 0.47
+            hp_target = 20.0 * (5000 / 20.0) ** (depth ** 0.85)
         if build > 0:
             hp_target = max(hp_target, 30.0 * (2500 / 30.0) ** build)
-        self.lp_fc = math.exp(smooth(math.log(self.lp_fc), math.log(lp_target), 0.25))
-        self.hp_fc = math.exp(smooth(math.log(self.hp_fc), math.log(hp_target), 0.25))
-        sig = self.lpf.process(sig, self.lp_fc)
-        sig = self.hpf.process(sig, self.hp_fc).astype(np.float32)
+            depth = max(depth, 0.7 * build)
+        q = 0.75 + 1.35 * depth                  # more resonance further out
+        self.lp_fc = math.exp(smooth(math.log(self.lp_fc), math.log(lp_target), 0.35))
+        self.hp_fc = math.exp(smooth(math.log(self.hp_fc), math.log(hp_target), 0.35))
+        sig = self.lpf.process(sig, self.lp_fc, q if fv < 0.47 else 0.75)
+        sig = self.hpf.process(sig, self.hp_fc, q if (fv > 0.53 or build > 0) else 0.75).astype(np.float32)
 
         # ---- ISOLATOR kills -------------------------------------------------
         sig = self.iso.process(sig, (H("KILL LOW") or H("BASS KILL"), H("KILL MID"), H("KILL HIGH")))
 
         # ---- CRUSH: fewer bits and a lower sample rate -----------------------
-        cr_target = 1.0 if (H("CRUSH") or c.k("CRUSH") > 0.03) else 0.0
+        cr_target = 1.0 if (H("CRUSH") or c.fx_k("CRUSH") > 0.03) else 0.0
         if cr_target or self.crush_mix:
-            a = max(0.05, c.k("CRUSH"))
+            a = max(0.05, c.fx_k("CRUSH"))
             bits = 12 - 9 * a                        # 12 bits down to 3
             hold = 1 + int(a * 15)                   # sample-rate divider
             kk = abs_pos % hold
@@ -747,9 +916,19 @@ class Engine:
         self.dry = d_target
         # when echo/reverb is held, the dry signal dips so the effect is heard
         dry_gain = dry * (1.0 - 0.5 * np.maximum(e_ramp, v_ramp) * w)
+        if panic:                                # PANIC: tails fade out in one block
+            pf = ramp(1.0, 0.0, n)
+            e_out, v_out = e_out * pf, v_out * pf
+            if eout is not None:
+                eout = eout * pf
         out = sig * dry_gain + (e_out + v_out) * w
         if eout is not None:
             out = out + eout * 0.9
+        if panic:
+            self.echo.clear()
+            self.verb.clear()
+            self.eout.clear()
+            self.echo_send = self.verb_send = 0.0
 
         # ---- safety limiter ----------------------------------------------------
         out = np.tanh(out * 1.1) / 1.1
@@ -776,18 +955,20 @@ class Engine:
             "level": round(self.level, 3),
             "active": self.active,
             "labels": self.knob_labels(),
+            "panic_at": self.c.panic_at,
+            "bypass": sorted(self.c.bypass),
         }
 
     def knob_labels(self):
         k = self.c.k
-        fv = k("FILTER")
+        fv = self.c.fx_k("FILTER")
         if fv < 0.47:
             ftxt = f"LP {int(self.lp_fc)} Hz"
         elif fv > 0.53:
             ftxt = f"HP {int(self.hp_fc)} Hz"
         else:
             ftxt = "OFF"
-        a = k("CRUSH")
+        a = self.c.fx_k("CRUSH")
         return [
             ftxt,
             fmt_beats(pick(ECHO_TIMES, k("ECHO TIME"))),
@@ -799,6 +980,129 @@ class Engine:
             "OFF" if a <= 0.03 else f"{round(12 - 9 * a)}-bit",
         ]
 
+
+
+# --------------------------------------------------------------------------
+# Beat finder: tempo and beat from the music itself, for when Link is off
+# --------------------------------------------------------------------------
+
+class BeatDetector:
+    """Listens to the last few seconds of the music coming in and finds the
+    BPM and where the beats land (kick drums and other hits). Runs in its own
+    thread about once a second and hands the result to the engine, which then
+    eases onto it the same way it follows Link."""
+
+    SECONDS = 8.0
+    FPS = 200                        # onset frames per second
+
+    def __init__(self, engine):
+        self.e = engine
+        sr = engine.sr
+        self.hop = int(sr // self.FPS)
+        self.low = butter(2, 160 / (sr / 2), "lowpass", output="sos")
+        self.high = butter(2, 2500 / (sr / 2), "highpass", output="sos")
+        self.last = None             # last accepted (bpm, time)
+        self.pending = None
+        self.confidence = 0.0
+        self.stop = threading.Event()
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+        return self
+
+    def _run(self):
+        while not self.stop.wait(1.0):
+            try:
+                self.step()
+            except Exception:
+                pass
+
+    def _envelope(self, mono):
+        h = self.hop
+        m = len(mono) // h * h
+        out = None
+        for sos, w in ((self.low, 1.0), (self.high, 0.6)):
+            y = sosfilt(sos, mono[:m])
+            e = (y * y).reshape(-1, h).mean(axis=1)
+            e = np.log1p(1000.0 * e / (np.mean(e) + 1e-12))
+            f = np.maximum(0.0, np.diff(e, prepend=e[0]))
+            out = w * f if out is None else out + w * f
+        out = out - np.convolve(out, np.ones(25) / 25, mode="same")   # remove slow swell
+        return np.maximum(out, 0.0)
+
+    @staticmethod
+    def _comb(env, period, phases):
+        """Average onset strength on a beat grid of this period, per phase."""
+        k = np.arange(int((len(env) - phases.max() - 2) / period))
+        pos = phases[:, None] + k[None, :] * period
+        i0 = pos.astype(np.int64)
+        fr = pos - i0
+        v = env[i0] * (1 - fr) + env[i0 + 1] * fr
+        return v.mean(axis=1)
+
+    def analyse(self, audio, end_abs):
+        """audio: (n, 2) samples ending at absolute sample end_abs.
+        Returns (bpm, abs sample of a beat, confidence) or None."""
+        mono = audio.mean(axis=1).astype(np.float64)
+        if np.sqrt(np.mean(mono ** 2)) < 0.003:          # silence
+            return None
+        env = self._envelope(mono)
+        fps = self.e.sr / self.hop
+        # 1) rough tempo from the autocorrelation, DJ range 80-160 BPM
+        x = env - env.mean()
+        ac = np.correlate(x, x, mode="full")[len(x) - 1:]
+        lo, hi = int(fps * 60 / 160), int(fps * 60 / 80) + 1
+        lags = np.arange(lo, hi)
+        bpms = 60 * fps / lags
+        weight = np.exp(-0.5 * (np.log2(bpms / 124.0) / 0.6) ** 2)
+        score = ac[lags] + 0.5 * ac[np.minimum(2 * lags, len(ac) - 1)]
+        rough = float(bpms[np.argmax(score * weight)])
+        # 2) fine tempo + phase: the beat grid that lands on the most hits
+        best = (-1.0, None, None, None)
+        for bpm in np.arange(rough * 0.97, rough * 1.03, 0.05):
+            period = 60 * fps / bpm
+            phases = np.arange(0, period, 0.5)
+            c = self._comb(env, period, phases)
+            j = int(np.argmax(c))
+            if c[j] > best[0]:
+                best = (float(c[j]), float(bpm), float(phases[j]), float(np.mean(c)))
+        peak, bpm, phase, mean = best
+        conf = peak / (mean + 1e-9)
+        beat_abs = end_abs - len(mono) + phase * self.hop
+        return bpm, beat_abs, conf
+
+    def step(self):
+        e = self.e
+        if e.demo is not None:
+            return
+        n = int(self.SECONDS * e.sr)
+        end = e.abs
+        if end < n:
+            return
+        idx = (end - n + np.arange(n)) % e.hn
+        r = self.analyse(e.hist[idx], end)
+        if r is None:
+            self.confidence = 0.0
+            return
+        bpm, beat_abs, conf = r
+        self.confidence = conf
+        if conf < 6.0:
+            return                                      # breakdown, no clear beat
+        # take a new tempo only once it's been heard twice in a row
+        if self.last and abs(bpm - self.last) / self.last < 0.01:
+            bpm = 0.7 * self.last + 0.3 * bpm
+        elif not (self.pending and abs(bpm - self.pending) / self.pending < 0.01):
+            self.pending = bpm
+            if self.last is not None:
+                bpm = self.last
+            else:
+                return
+        self.last = bpm
+        # number the beat so it's the one nearest the engine's own count
+        spbs = e.sr * 60.0 / e.bpm
+        here = e.beat - (e.abs - beat_abs) / spbs
+        e.detected = {"bpm": bpm, "abs": beat_abs, "beat": float(round(here)),
+                      "time": time.time(), "conf": conf}
 
 
 # --------------------------------------------------------------------------
@@ -956,8 +1260,9 @@ def lan_ip():
 RENDER_SCRIPT = [
     (4, 6, "ECHO"), (8, 10, "REVERB"), (12, 14, "ROLL"), (14, 16, "BASS KILL"),
     (16.4, 20, "ECHO OUT"), (20.3, 24, "BACKSPIN"), (24.6, 28, "VINYL STOP"),
-    (28, 36, "BUILD"),
+    (28, 36, "BUILD"), (37, 42, "ECHO"), (37, 42, "REVERB"),
 ]
+RENDER_PANIC_BEAT = 40          # PANIC while echo + reverb are held
 RENDER_BEATS = 48
 
 
@@ -976,6 +1281,8 @@ def render_test(path, block):
         b = done / SR / spb
         for s, e, name in script:
             c.hold(name, s <= b < e)
+        if b >= RENDER_PANIC_BEAT and not c.panic_at:
+            c.panic()
         # filter sweep at the end
         c.knob(3, 0.5 if b < RENDER_BEATS - 8 else min(1.0, 0.5 + (b - RENDER_BEATS + 8) / 8))
         t0 = time.perf_counter()
@@ -1045,10 +1352,12 @@ def main():
         if link.ok:
             print("Link: on. Turn on LINK in Serato and fxbox follows its BPM.")
         else:
-            print(f"Link: not available ({link.error}). Using tap tempo (pad 7).")
+            print(f"Link: not available ({link.error}). Finding the beat from the music instead.")
             link = None
 
     eng = Engine(controls, bpm=a.bpm, link=link, demo=a.demo)
+    if not a.demo:
+        BeatDetector(eng).start()       # finds the beat itself when Link is off
     midi_ports = start_midi(controls, a.midi)
 
     if a.virtual or a.phone:

@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "3.2"
+VERSION = "3.3"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -117,6 +117,9 @@ DEFAULTS = {
     "link": True,
     "midi_name": "LPD8",
     "autostart": False,      # start the effects as soon as the hub opens
+    "sync_nudge": 0,         # ms: + moves the effects later, - earlier
+    "tempo": "auto",         # "auto": Serato Link, else find the beat in the music
+    "manual_bpm": 124.0,     # used when tempo is "manual" (tap or type)
 }
 
 
@@ -284,6 +287,8 @@ class Hub:
         self.audio_errors = 0
         self.update_available = None     # commit message of a newer version on GitHub
         self.started_at = None
+        self.sync_ms = 0
+        self.detector = None
         self.lock = threading.RLock()
         self._start_link()
         self.midi = Midi(self)
@@ -401,8 +406,54 @@ class Hub:
         stream.start()
         self.engine = eng
         self.stream = stream
+        self._apply_sync()
+        # no Link? find the beat by listening to the music coming in
+        self.detector = fx.BeatDetector(eng).start() if not demo else None
+
+    def _apply_sync(self):
+        """Line Link's beat up with the music you hear. Serato's beat is right
+        at its own output. Its audio reaches us through the interface input
+        (so it's older than Link's 'now' by the input delay), while the demo
+        beat we make ourselves comes out after the output delay."""
+        st, eng = self.stream, self.engine
+        if st is None or eng is None:
+            return
+        try:
+            lat = st.latency
+            if isinstance(lat, (tuple, list)):
+                lat_in, lat_out = float(lat[0]), float(lat[1])
+            else:
+                lat_in, lat_out = 0.0, float(lat)
+        except Exception:
+            lat_in = lat_out = 0.0
+        off = lat_out if self.settings["source"] == "demo" else -lat_in
+        eng.sync_offset = off
+        # the nudge moves the effects later (+) or earlier (-) against the music
+        eng.nudge = self.settings.get("sync_nudge", 0) / 1000.0
+        self.sync_ms = round(1000 * off)
+        pref = self.settings.get("tempo", "auto")
+        if pref == "manual" and eng.tempo_pref != "manual":
+            eng.set_manual_bpm(self.settings.get("manual_bpm", fx.DEFAULT_BPM))
+        elif pref == "manual" and abs(eng.bpm - self.settings.get("manual_bpm", 0)) > 0.05:
+            eng.set_manual_bpm(self.settings["manual_bpm"])
+        eng.tempo_pref = pref
+
+    def tap(self):
+        """TAP in the hub: switches to manual tempo, the tap lands on a beat."""
+        self.controls.push("tap")
+        if self.settings.get("tempo") != "manual":
+            self.settings["tempo"] = "manual"
+            if self.engine is not None:
+                self.engine.tempo_pref = "manual"
+        time.sleep(0.06)                       # let the audio thread take the tap
+        if self.engine is not None:
+            self.settings["manual_bpm"] = round(self.engine.bpm, 1)
+        save_settings(self.settings)
 
     def _close(self):
+        if getattr(self, "detector", None) is not None:
+            self.detector.stop.set()
+            self.detector = None
         if self.stream is not None:
             try:
                 self.stream.stop()
@@ -440,6 +491,9 @@ class Hub:
             "midi": {"connected": list(self.midi.ports), "available": self.midi.available,
                      "error": self.midi.error, "log": list(self.midi.log)[:14]},
             "pads": fx.ALL_PADS, "knob_names": fx.KNOB_NAMES,
+            "panic_at": self.controls.panic_at, "panic_text": fx.PANIC_TEXT,
+            "bypass": sorted(self.controls.bypass), "sync_ms": self.sync_ms,
+            "detect_conf": round(self.detector.confidence, 1) if getattr(self, "detector", None) else None,
         }
         # a stream that died (e.g. interface unplugged) shows as an error
         if self.running and self.stream is not None and not self.stream.active:
@@ -485,10 +539,17 @@ class Hub:
             out.append({"level": "warn",
                         "text": "Serato sync unavailable: Link package (aalink) missing "
                                 "– run install.bat (using demo tempo)"})
-        elif self.link.peers() == 0:
-            out.append({"level": "warn",
-                        "text": "Serato BPM not detected – turn on Ableton Link in "
-                                "Serato's settings (using demo tempo)"})
+        elif self.link.peers() == 0 and self.settings.get("tempo") != "manual":
+            if self.settings["source"] == "input":
+                out.append({"level": "info",
+                            "text": "Serato Link is off, so fxbox finds the beat by listening "
+                                    "to the music. For the tightest sync turn on Link "
+                                    "(see Cheat sheet)."})
+            else:
+                out.append({"level": "warn",
+                            "text": "Serato BPM not detected – in Serato: Setup > DJ Preferences, "
+                                    "turn on Sync and Snap to Beatgrid, then click Link at the "
+                                    "top left (using demo tempo)"})
         if self.update_available:
             out.append({"level": "info",
                         "text": f"Update available: {self.update_available} – press Update"})
@@ -514,12 +575,22 @@ class Hub:
                     continue
             if k in ("link", "autostart"):
                 v = bool(v)
+            if k == "sync_nudge":
+                v = int(max(-80, min(80, int(v))))
+            if k == "tempo" and v not in ("auto", "manual"):
+                continue
+            if k == "manual_bpm":
+                v = round(float(v), 1)
+                if not 50 <= v <= 220:
+                    continue
             if k == "source" and v not in ("demo", "input"):
                 continue
             if self.settings.get(k) != v:
                 self.settings[k] = v
                 if k in ("source", "input", "output", "block"):
                     changed_audio = True
+                if k in ("sync_nudge", "tempo", "manual_bpm"):
+                    self._apply_sync()
                 if k == "midi_name":
                     for p in list(self.midi.ports.values()):
                         p.close()
@@ -538,6 +609,10 @@ def make_handler(hub, shutdown):
     pad_path = os.path.join(HERE, "pad.html")
     hub_path = os.path.join(HERE, "hub.html")
     changelog_path = os.path.join(HERE, "CHANGELOG.txt")
+    cheat_path = os.path.join(HERE, "cheatsheet.html")
+    cheat_config = json.dumps({
+        "version": VERSION, "pads": fx.ALL_PADS, "knobs": fx.KNOB_NAMES,
+        "panic": fx.PANIC_TEXT, "padNotes": fx.PADS, "knobCCs": fx.KNOBS}).encode()
     pad_config = json.dumps({"pages": [[k, fx.PAGES[k]] for k in fx.PAGE_ORDER],
                              "release": fx.RELEASE_FX, "knobs": fx.KNOB_NAMES,
                              "padNotes": fx.PADS, "knobCCs": fx.KNOBS,
@@ -565,7 +640,12 @@ def make_handler(hub, shutdown):
         def do_GET(self):
             p = self.path.split("?")[0]
             try:
-                if p in ("/", "/hub", "/pad"):
+                if p == "/cheatsheet":
+                    with open(cheat_path, "rb") as f:
+                        page = f.read()
+                    self._send(200, page.replace(b"/*CONFIG*/null", cheat_config),
+                               "text/html; charset=utf-8")
+                elif p in ("/", "/hub", "/pad"):
                     # the hub's test pad and the /pad page (for phones) get the
                     # same pad names, notes and knob CCs as the real LPD8
                     with open(pad_path if p == "/pad" else hub_path, "rb") as f:
@@ -622,6 +702,8 @@ def make_handler(hub, shutdown):
                     hub.stop()
                 elif p == "/api/settings":
                     hub.update_settings(data)
+                elif p == "/api/tap":
+                    hub.tap()
                 elif p == "/api/rescan":
                     hub.midi.scan()
                 elif p == "/api/quit":

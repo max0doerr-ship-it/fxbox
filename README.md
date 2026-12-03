@@ -48,6 +48,9 @@ One fixed layout, so you can play it blind while Serato stays in focus. The LPD8
 - **ROLL:** repeats a slice that starts on the beat, so it always loops in time.
 - **BUILD:** riser and rising filter. Let go to drop.
 - **ECHO OUT, BACKSPIN, VINYL STOP:** wait for the next beat, then fire. The track stays off until you let go and comes straight back when you do.
+- **PANIC: pads 4 + 8 together.** Stops every effect at once (tails included). FILTER and CRUSH switch off until you turn them again.
+
+The **Cheat sheet** button in the hub shows all of this on one page you can print.
 
 **Knobs:**
 
@@ -62,7 +65,13 @@ One fixed layout, so you can play it blind while Serato stays in focus. The LPD8
 | 7 BUILD LEN | 2 to 32 beats |
 | 8 CRUSH | all the way left is off, turn up for lo-fi crunch |
 
-Tempo comes from Serato over Link, so turn Link on in Serato. There's no tap tempo pad in this layout.
+## Staying in time with Serato
+
+1. **Serato Link (best).** With the GRV6 plugged in, go to Serato's **Setup > DJ Preferences**, turn on **Sync** (Simple or Smart) and **Snap to Beatgrid**. Click **Link** at the top left of Serato's main screen, then press **LINK** on the deck that's playing. The hub shows SYNC: LINK, and fxbox corrects for your sound card's delay.
+2. **No Link:** when the sound source is your audio interface, fxbox listens to the music and finds the BPM and beat itself (SYNC: LISTENING).
+3. **By hand:** TAP or type the BPM in the hub's Tempo tile. AUTO goes back to 1 or 2.
+
+If the effects still feel a touch early or late, use **Sync nudge** in Audio setup.
 
 ## On your real mix (later)
 
