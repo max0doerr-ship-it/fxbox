@@ -12,6 +12,8 @@ VERSION 4.6  (4 Dec 2026)  -  pads-at-top mode, NOTE/CC display fix
   - On the lit-pads program (PROGRAM + pad 2), NOTE now switches the
     screen to effects. Before, every pad there showed stems. In NOTE an
     effect stays on while its pad is lit; hit it again to stop it.
+  - Pad lights were the wrong way round (red while a stem was in).
+    Press "Set up" next to LPD8 pad lights once more to fix them.
   - fxbox was flipping its idea of what Serato's stem lights mean on
     every press. Now it learns once, and if Serato's lights keep
     disagreeing with fxbox's own presses, it stops following them

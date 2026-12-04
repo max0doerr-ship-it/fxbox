@@ -680,9 +680,11 @@ function render() {
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
-    check("ckLights", !!s.settings.lights_done, s.settings.lights_done ?
-      "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" : "once: lets the stem pads stay lit", false);
-    setText($("lights"), s.settings.lights_done ? "Again" : "Set up");
+    const lit = s.settings.lights_done === 2;
+    check("ckLights", lit, lit ?
+      "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" :
+      s.settings.lights_done ? "press Set up again: the colours were the wrong way round" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
+    setText($("lights"), lit ? "Again" : "Set up");
     check("ckMap", !!s.settings.serato_mapped, s.settings.serato_mapped ?
       "installed · in Serato's Setup > MIDI pick fxbox and press Load" : "one click, then load it in Serato");
     setText($("preset"), s.settings.serato_mapped ? "Again" : "Install");

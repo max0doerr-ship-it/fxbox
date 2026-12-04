@@ -15,7 +15,9 @@ Switch between them on the LPD8 with PROGRAM + pad 1 or pad 2.
 SysEx layout from the Akai editor (captured by github.com/stephensrmmartin/lpd8mk2):
   F0 47 7F 4C 01 01 29 <program 1-4>
      <global channel-1> <pressure 0> <full level: 0 = on, 1 = off> <toggle 0/1>
-     8 x pad:  note, cc, program change, channel-1, off RGB, on RGB
+     8 x pad:  note, cc, program change, channel-1, on RGB, off RGB
+               (on before off: Max's LPD8 showed the colours the wrong way
+               round with off first)
                (each colour value 0-255 as two bytes: value // 128, value % 128)
      8 x knob: cc, channel-1 (16 = global), min, max
   F7
@@ -58,7 +60,7 @@ def program_sysex(program, notes, ccs, progs, rest, hit, toggle):
     data = [0x47, 0x7F, 0x4C, 0x01, 0x01, 0x29, program,
             0, 0, 1, 1 if toggle else 0]
     for i in range(8):
-        data += [notes[i], ccs[i], progs[i], PAD_CHANNEL - 1] + _rgb(rest[i]) + _rgb(hit[i])
+        data += [notes[i], ccs[i], progs[i], PAD_CHANNEL - 1] + _rgb(hit[i]) + _rgb(rest[i])
     for cc in KNOB_CCS:
         data += [cc, 16, 0, 127]
     assert all(0 <= b <= 127 for b in data)
