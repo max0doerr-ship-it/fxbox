@@ -529,6 +529,17 @@ class Brain:
             return "yes"
         return "learning" if self.heard_at else "no"
 
+    def track_loaded(self, deck):
+        """A new song on this deck: Serato has all its stems playing again.
+        Forget the ones fxbox had out (nothing is sent). True if any were."""
+        with self.lock:
+            mine = {dk for dk in self.state if dk[0] == deck and dk[1].startswith("STEM ")}
+            mine |= {dk for dk in self.latched if dk[0] == deck}
+            for dk in mine:
+                self.state.pop(dk, None)
+            self.latched -= mine
+        return bool(mine)
+
     def _stems_back(self):
         """Lit pads going dark bring stems back, but leaving CC mode on the
         LPD8 lets go of every pad at once: that burst must not touch stems.

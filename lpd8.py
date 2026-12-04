@@ -106,7 +106,7 @@ def fxbox_programs(colours=None):
             program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"], toggle=True)]
 
 
-def write_programs(name_filter="LPD8", colours=None):
+def write_programs(name_filter="LPD8", colours=None, only=(1, 2)):
     """Send fxbox's two programs to the LPD8. Returns (ok, plain message)."""
     try:
         import mido
@@ -123,14 +123,16 @@ def write_programs(name_filter="LPD8", colours=None):
         try:
             with mido.open_output(name) as out:
                 for data in fxbox_programs(colours):
+                    if data[6] not in only:
+                        continue
                     out.send(mido.Message("sysex", data=data))
                     time.sleep(0.3)       # let it save before the next one
             break
         except Exception as e:
             errors.append(f"{name}: {e}")
     else:
-        return False, ("Couldn't send to the LPD8. Another app (usually Serato) has it "
-                       "open. Close Serato, press Set up again, then reopen Serato. "
+        return False, ("Couldn't send to the LPD8: another app has it open. Close that "
+                       "app (the Akai editor, say) and press Set up again. "
                        f"(Details: {'; '.join(errors)})")
     return True, ("LPD8 lights set up. On the LPD8 press PROGRAM + pad 2 for the stem "
                   "pads (red while a stem is out) and PROGRAM + pad 1 for the effect pads.")

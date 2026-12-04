@@ -461,12 +461,35 @@ class Hub:
 
     def _from_serato(self, data):
         """Serato lit or unlit a mapped button on fxbox's port."""
+        self.load_seen = getattr(self, "load_seen", {})
         self.heard_count = getattr(self, "heard_count", 0) + 1
         if self.heard_count <= 60:         # for fixing things: what Serato sends back
             log.info("from Serato: %s", " ".join(f"{b:02X}" for b in data))
-        # 4.8: fxbox no longer follows Serato's stem lights. It could learn
-        # them the wrong way round, then think every stem was out and switch
-        # them all off when you left CC mode.
+        # 4.8: fxbox no longer follows Serato's stem lights one by one (it
+        # could learn them the wrong way round). It only uses them to spot a
+        # new track: Serato lights all four stems of a deck at once then.
+        hit = se.heard_from_serato(data)
+        if not hit or not hit[2]:
+            return
+        deck, key, _ = hit
+        now = time.monotonic()
+        seen = self.load_seen.setdefault(deck, {})
+        seen[key] = now
+        if sum(now - t < 0.05 for t in seen.values()) >= 4:
+            seen.clear()
+            self._track_loaded(deck)
+
+    def _track_loaded(self, deck):
+        """New song on a deck: Serato plays all its stems again, so fxbox
+        forgets that deck's stems, and re-sends the LPD8's stem program so
+        its lit pads go dark (only if any were out)."""
+        b = self.brain
+        if b is None or not b.track_loaded(deck):
+            return
+        log.info("new track on deck %d: its stems reset", deck + 1)
+        import lpd8
+        threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
+                         args=(self.settings["midi_name"], self.settings.get("colours"), (2,))).start()
 
     def _learned_light(self, lit_means_out):
         self.settings["stem_light"] = "out" if lit_means_out else "in"

@@ -479,6 +479,13 @@ def test_lpd8_lights():
     assert set(b.state) == {(0, "STEM DRUMS")}
     time.sleep(se.STEM_WAIT + 0.02); b.tick()
     assert not b.state, b.state
+    # a new song on deck 1: Serato plays all its stems again, fxbox forgets them
+    fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[7], value=127)  # drums out
+    fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[2], value=127)  # deck 2 bass out
+    b.tick()
+    assert b.track_loaded(0) and set(b.state) == {(1, "STEM BASS")}, b.state
+    assert b.track_loaded(1) and not b.state and not b.latched
+    assert not b.track_loaded(0)                   # nothing out: nothing to do
     # NOTE on program 2: an effect stays on while its pad is lit
     e = fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[0], velocity=100)
