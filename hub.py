@@ -552,7 +552,7 @@ class Hub:
                     pass
         self.kept_cable = None
 
-    def run_update(self, shutdown):
+    def run_update(self, shutdown, resume=False):
         """The Update button: download, check, restart, in the background so
         the page can show each step."""
         def progress(step, text, frac=None):
@@ -569,6 +569,8 @@ class Hub:
                 progress("restart", "Restarting fxbox on the new version")
                 shutdown(True)
             else:
+                if resume:
+                    self.start()         # no new version: carry on where it was
                 self.upd = {"step": "error" if msg.startswith("Couldn't") else "uptodate",
                             "text": msg, "frac": None, "from": VERSION}
         progress("download", "Getting ready")
@@ -1339,7 +1341,8 @@ def make_handler(hub, shutdown):
                     threading.Thread(target=shutdown, daemon=True).start()
                     return
                 elif p == "/api/update":
-                    if hub.running and hub.serato_mode:
+                    resume = hub.running and hub.serato_mode
+                    if resume:
                         hub.stop()       # Serato makes the sound: just let go, fxbox starts again after
                     if hub.running:
                         self._send(200, {"ok": False, "restart": False, "message":
@@ -1349,7 +1352,7 @@ def make_handler(hub, shutdown):
                     if hub.upd and hub.upd["step"] in ("download", "check", "restart"):
                         self._send(200, {"ok": True, "started": True, "update": hub.upd})
                         return
-                    hub.run_update(shutdown)
+                    hub.run_update(shutdown, resume)
                     self._send(200, {"ok": True, "started": True, "update": hub.upd})
                     return
                 else:
