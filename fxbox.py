@@ -1367,33 +1367,11 @@ class BeatDetector:
 
 def pad_mode(kind, note=None, control=None, program=None):
     """Which of the LPD8's pad buttons is lit, from what a pad sent:
-    "note", "cc" or "prog". None if it wasn't a pad."""
+    "note" or "cc". None otherwise (PROG CHNG pads do nothing)."""
     if kind in ("note_on", "note_off") and (note in PADS or note in LIT_NOTES):
         return "note"
     if kind == "control_change" and (control in PAD_CCS or control in LIT_CCS):
         return "cc"
-    if kind == "program_change" and program in PAD_PROGS:
-        return "prog"
-    if kind == "program_change" and program in LIT_PROGS:
-        return "lit"
-    return None
-
-
-def pad_hit(kind, note=None, velocity=0, control=None, value=0, program=None):
-    """Which pad (0-7) was hit, whatever mode the LPD8 is in. None if the
-    message wasn't a pad being pressed. Used while mapping Serato."""
-    if kind == "note_on" and velocity > 0:
-        for nums in (PADS, LIT_NOTES):
-            if note in nums:
-                return nums.index(note)
-    if kind == "control_change" and value > 0:
-        for nums in (PAD_CCS, LIT_CCS):
-            if control in nums:
-                return nums.index(control)
-    if kind == "program_change":
-        for nums in (PAD_PROGS, LIT_PROGS):
-            if program in nums:
-                return nums.index(program)
     return None
 
 

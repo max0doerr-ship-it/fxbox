@@ -2,7 +2,7 @@
 
 Play Serato's own effects and stems from an Akai LPD8, with one-button combos Serato can't do on its own: a build-up whose roll keeps getting shorter while an FX rises, an echo out that cuts the track on the beat, stem pads for both decks, and PANIC. No audio interface needed: fxbox sends MIDI to Serato through its own virtual **fxbox** MIDI port, and Serato makes the sound.
 
-(fxbox can still make its own sound too, with the demo beat or an audio interface: pick **fxbox (demo)** as the mode in the hub. See "Built-in sound" below.)
+(The hub always drives Serato. `python fxbox.py` still runs the old stand-alone demo engine with its own sound, for testing.)
 
 ## First time setup (Windows)
 
@@ -43,13 +43,13 @@ The **Test pad** in the hub (show or hide it with the Test pad button) and the p
 3. Open Serato with fxbox already running (Serato only looks for MIDI ports when it starts). In **Setup > MIDI**: turn on **fxbox**, tick **Enable output lighting**, pick the **fxbox** preset and press **Load**.
 4. Pick the FX in **FX unit 1** (used for deck 1) and **FX unit 2** (deck 2): slot 1 **Echo**, slot 2 **Reverb**, slot 3 a **riser** (a high-pass filter or noise).
 
-The preset uses Serato 5.1's own command names. The stem buttons follow a known-working Serato 5 stems mapping; the FX, roll and censor entries are built from Serato's command list and haven't been tried on a real setup yet, so if a pad does nothing, say which. Serato has no MIDI command for stem levels, so the knobs aren't in the preset. Mapping by hand is still there (Setup > How > Map by hand instead).
+The preset uses Serato 5.1's own command names. The stem buttons follow a known-working Serato 5 stems mapping; the FX, roll and censor entries are built from Serato's command list and haven't been tried on a real setup yet, so if a pad does nothing, say which. Serato has no MIDI command for stem levels, so the knobs aren't in the preset.
 
 What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. CC 2 is FX slot 3's depth (BUILD) and CC 10–13 the four stem levels.
 
 FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off.
 
-**Following the GRV6:** Serato lights a mapped button by sending a message back to the **fxbox** port. With **Setup > MIDI > Enable output lighting** ticked and **L** pressed while mapping each stem button, fxbox hears when a stem is switched in Serato or on the GRV6 and keeps in step. It learns which way round the light works the first two times you switch a stem from the LPD8, then remembers it. This only works on fxbox's own "fxbox" port (a loopMIDI port would echo fxbox's own messages back). The LPD8's own pad lights can't follow it. FX slots are not followed: if you switch one by hand while fxbox holds it, press it once more by hand.
+**Following the GRV6:** Serato lights a mapped button by sending a message back to the **fxbox** port. With **Setup > MIDI > Enable output lighting** ticked, fxbox hears when a stem is switched in Serato or on the GRV6 and keeps in step. It learns which way round the light works the first two times you switch a stem from the LPD8, then remembers it. This only works on fxbox's own "fxbox" port (a loopMIDI port would echo fxbox's own messages back). The LPD8's own pad lights can't follow it. FX slots are not followed: if you switch one by hand while fxbox holds it, press it once more by hand.
 
 ## The layout
 
@@ -97,19 +97,19 @@ Rolls are timed by Serato itself. BUILD's length and ECHO OUT's cut need the BPM
 1. **Serato Link (best).** With the GRV6 plugged in, go to Serato's **Setup > DJ Preferences**, turn on **Sync** (Simple or Smart) and **Snap to Beatgrid**. Click **Link** at the top left of Serato's main screen, then press **LINK** on the deck that's playing. The hub shows SYNC: LINK.
 2. **By hand:** TAP on the beat or type the BPM in the hub's Tempo tile. AUTO goes back to Link.
 
-If ECHO OUT feels a touch early or late, use **Sync nudge** in Serato setup.
+If ECHO OUT feels a touch early or late, use **Nudge** in the Tempo tile.
 
-## Built-in sound (fxbox makes the sound)
+## Stand-alone demo engine (fxbox makes the sound)
 
-Pick **fxbox (demo)** as the mode in the hub. The pads switch to fxbox's own effects (ECHO, REVERB, ROLL, BASS KILL, ECHO OUT, BUILD, BACKSPIN, VINYL STOP, with FILTER, ECHO TIME, FEEDBACK, FX LEVEL, ROLL LEN, VERB SIZE, BUILD LEN and CRUSH on the knobs). It plays the demo beat, or processes a USB audio interface's input if you ever add one. Without Link it finds the beat by listening.
+Run `python fxbox.py` on its own (not the hub). The pads play fxbox's own effects (ECHO, REVERB, ROLL, BASS KILL, ECHO OUT, BUILD, BACKSPIN, VINYL STOP, with FILTER, ECHO TIME, FEEDBACK, FX LEVEL, ROLL LEN, VERB SIZE, BUILD LEN and CRUSH on the knobs). It plays the demo beat, or processes a USB audio interface's input if you ever add one. Without Link it finds the beat by listening.
 
 ## Real LPD8 (MK2)
 
-fxbox is set up for the LPD8 MK2 on its default program 1, with the pads in **NOTE** mode (not CC or PROG CHANGE). Plug it in and run fxbox. It finds anything named "LPD8", and it works whichever window is in front.
+fxbox is set up for the LPD8 MK2 on its default program 1, with **NOTE** for effects and **CC** for stems (PROG CHNG does nothing). Plug it in and run fxbox. It finds anything named "LPD8", and it works whichever window is in front.
 
 If pads or knobs don't respond, run `python fxbox.py --monitor`, press them, and put the numbers you see into the `PADS` and `KNOBS` lists at the top of `fxbox.py`. The real pad and the on-screen pad work at the same time. An original LPD8 (MK1) works too: its knob numbers (CC 1–8) are also accepted.
 
-Pad lights: the MK2 doesn't let a computer light single pads while you play. fxbox's **Set up LPD8 lights** button writes programs 1 and 2 instead (program 1 effect pads, program 2 lit stem toggles). It overwrites whatever was in programs 1 and 2.
+Pad lights: the MK2 doesn't let a computer light single pads while you play. the **Set up** button next to Pad lights writes programs 1 and 2 instead (program 1 effect pads, program 2 lit stem toggles). It overwrites whatever was in programs 1 and 2.
 
 ## Testing without a sound card
 
@@ -121,6 +121,6 @@ Pad lights: the MK2 doesn't let a computer light single pads while you play. fxb
 
 ## Updates
 
-fxbox is kept in a private GitHub repository. Press **Stop**, then **Update** in the hub to get the newest version: it pulls the changes, runs the self-test (and stays on your current version if it fails), installs new Python packages only if `requirements.txt` changed, and restarts the hub. When the hub starts, it checks once and shows "Update available" in the status line. Nothing updates unless you press the button, and your `settings.json` is never touched.
+fxbox is kept in a private GitHub repository. Press **Update** in the hub to get the newest version: it pulls the changes, runs the self-test (and stays on your current version if it fails), installs new Python packages only if `requirements.txt` changed, and restarts the hub. When the hub starts, it checks once and shows "Update available" in the status line. Nothing updates unless you press the button, and your `settings.json` is never touched.
 
 See `CHANGELOG.txt` for what changed in each version.

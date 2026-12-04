@@ -266,29 +266,13 @@ def test_serato_panic_and_deck():
     assert not b.state, b.state
 
 
-def test_serato_setup_steps():
-    sent = []
-    st = se.Setup(sent.append)
-    st.start(1)
-    st.pad(0)
-    assert sent == [("note_on", 14, 0, 127), ("note_on", 14, 0, 0)], sent
-    st.pad(1)
-    st.i = se.SETUP_KEYS.index("LVL BASS")         # a knob step
-    sent.clear()
-    st.pad(0)
-    assert sent and all(m[0] == "control_change" for m in sent)
-    for _ in range(40):
-        st.pad(1)
-    assert not st.active                           # past the last step: done
-
-
 def test_serato_stems_layouts():
     """CC: top row = deck 1 stems, bottom row = deck 2, a hit flips
     one off and on, CC the same. NOTE: back to the FX pads."""
     c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     out = []
     b = se.Brain(c, out.append, se.Clock(), layout="stems")
-    assert fx.pad_mode("program_change", program=6) == "prog"
+    assert fx.pad_mode("program_change", program=6) is None       # PROG CHNG does nothing
     assert fx.pad_mode("control_change", control=fx.PAD_CCS[0]) == "cc"
     assert fx.pad_mode("note_on", note=36) == "note"
     assert fx.pad_mode("control_change", control=70) is None     # a knob
@@ -468,18 +452,12 @@ def test_vertical_mode():
         fx.VERTICAL = False
 
 
-def test_midi_cable_and_pad_hits():
-    """fxbox's own MIDI port sends the right bytes, and a pad hit is found
-    in every LPD8 mode (used while mapping Serato)."""
+def test_midi_cable():
+    """fxbox's own MIDI port sends the right bytes."""
     import midicable
     assert midicable.encode(("note_on", 13, 30, 127)) == [0x9D, 30, 127]
     assert midicable.encode(("note_off", 14, 0, 0)) == [0x8E, 0, 0]
     assert midicable.encode(("control_change", 13, 12, 64)) == [0xBD, 12, 64]
-    assert fx.pad_hit("note_on", note=37, velocity=90) == 1
-    assert fx.pad_hit("note_on", note=37, velocity=0) is None        # a release
-    assert fx.pad_hit("control_change", control=fx.PAD_CCS[2], value=127) == 2
-    assert fx.pad_hit("program_change", program=fx.LIT_PROGS[7]) == 7
-    assert fx.pad_hit("control_change", control=70, value=127) is None   # a knob
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

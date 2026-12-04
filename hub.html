@@ -171,9 +171,6 @@
   details.how ol { margin: 8px 0 0; padding-left: 18px; }
   details.how li { margin-bottom: 5px; }
   details.how b { color: var(--text); }
-  .steps { background: var(--field); border: 1px solid var(--edge2); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
-  .steps .n { color: var(--amber); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
-  .steps .w { font-size: 14.5px; font-weight: 600; margin: 4px 0 8px; }
   .links { display: flex; gap: 6px; flex-wrap: wrap; }
 
   /* ---- activity ---- */
@@ -183,17 +180,6 @@
   .log .src.LPD8 { color: var(--green); }
   .log .t { color: var(--faint); flex-shrink: 0; }
   .empty { color: var(--dim); font-size: 13px; }
-
-  /* ---- settings (demo engine) ---- */
-  .row { display: grid; grid-template-columns: 100px 1fr; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
-  .row label { color: var(--dim); font-size: 13px; }
-  select { width: 100%; height: 34px; background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; padding: 0 10px; }
-  .seg { display: flex; background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; padding: 3px; gap: 3px; }
-  .seg button { flex: 1; height: 28px; background: none; border: 0; border-radius: 6px; cursor: pointer; color: var(--dim); font-weight: 600; font-size: 13px; }
-  .seg button.sel { background: #343843; color: var(--text); }
-  .check { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; margin-top: 10px; }
-  .check input { accent-color: var(--green); }
-  hr.sep { border: 0; border-top: 1px solid var(--edge); margin: 14px 0; }
   pre.text { white-space: pre-wrap; font: 12px/1.55 var(--mono); color: #c9ccd3; max-height: 360px; overflow: auto; margin: 0; }
 
   /* ---- update / start-up screen ---- */
@@ -407,19 +393,13 @@
           <div class="chk" id="ckCable"><span class="ic"></span><div><div class="t">MIDI cable to Serato</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go hidden" id="installCable">Install</button></div></div>
           <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
-            <div class="a"><button class="btn sm" id="rescan">Find</button></div></div>
+            <div class="a"></div></div>
           <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
             <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
           <div class="chk" id="ckFollow"><span class="ic"></span><div><div class="t">Follows Serato's stems</div><div class="d"></div></div><div class="a"></div></div>
-        </div>
-        <div id="mapOn" class="steps hidden">
-          <div class="n" id="mapN"></div>
-          <div class="w" id="mapWhere"></div>
-          <div class="note">In Serato, click that control, then press <b>pad 1</b> on the LPD8 (or Send). <b>Pad 2</b> = next, <b>pad 3</b> = back.</div>
-          <div class="links" style="margin-top:10px"><button class="btn sm go" id="mapSend">Send (pad 1)</button><button class="btn sm" id="mapBack">Back</button><button class="btn sm" id="mapNext">Next (pad 2)</button><button class="btn sm" id="mapDone">Done</button></div>
         </div>
         <details class="how" id="how">
           <summary>Set up Serato (once, 1 minute)</summary>
@@ -428,37 +408,12 @@
             <li>Open Serato (or restart it, with fxbox already open).</li>
             <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b>, pick the <b>fxbox</b> preset and press <b>Load</b>.</li>
           </ol>
-          <div class="note" style="margin-top:6px">Then put <b>Echo</b> in FX slot 1, <b>Reverb</b> in slot 2 and a <b>riser</b> (high-pass filter or noise) in slot 3 of both FX units. If a pad does nothing in Serato, tell Claude which one.
-            <a href="#" id="manualMap" style="color:var(--dim)">Map by hand instead</a></div>
+          <div class="note" style="margin-top:6px">Then put <b>Echo</b> in FX slot 1, <b>Reverb</b> in slot 2 and a <b>riser</b> (high-pass filter or noise) in slot 3 of both FX units.</div>
         </details>
-        <div class="links hidden" id="manualBtns" style="margin-top:8px"><button class="btn sm" id="map1">Map deck 1 by hand</button><button class="btn sm" id="map2">Deck 2</button></div>
-      </section>
-
-      <section class="card hidden" id="audioCard">
-        <h2>Demo sound</h2>
-        <div class="row"><label>Sound source</label>
-          <div class="seg" id="source">
-            <button data-v="demo">Demo beat</button>
-            <button data-v="input">Audio interface</button>
-          </div></div>
-        <div class="row" id="inRow"><label>Input</label><select id="input"></select></div>
-        <div class="row"><label>Output</label><select id="output"></select></div>
-        <div class="row"><label>Buffer</label><select id="block">
-          <option value="128">128 (lowest delay)</option>
-          <option value="256">256 (recommended)</option>
-          <option value="512">512 (if it crackles)</option>
-          <option value="1024">1024 (safest)</option></select></div>
-        <div class="note" id="audioInfo"></div>
-        <label class="check"><input type="checkbox" id="autostart"> Start the effects as soon as fxbox opens</label>
       </section>
 
       <section class="card">
         <h2>fxbox</h2>
-        <div class="row"><label>Sound from</label>
-          <div class="seg engine">
-            <button data-v="serato">Serato's FX</button>
-            <button data-v="audio">fxbox demo</button>
-          </div></div>
         <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="showLog">Changelog</button>
           <button class="btn" id="showErr">Error log</button><button class="btn" id="quit">Quit</button></div>
         <div class="note" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.</div>
@@ -474,7 +429,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let S = null, devices = [], busy = false, devErr = "", updMsg = null, nudgeBusy = 0, lastPanic = null, lastLogKey = "";
+let S = null, busy = false, updMsg = null, nudgeBusy = 0, lastPanic = null, lastLogKey = "";
 const STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"];
 
 async function api(path, body) {
@@ -484,34 +439,6 @@ async function api(path, body) {
 }
 const fmtTime = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-function option(sel, value, label) {
-  const o = document.createElement("option"); o.value = value; o.textContent = label; sel.appendChild(o);
-}
-
-async function loadDevices() {
-  const r = await api("/api/devices");
-  devices = r.devices || [];
-  fillSelects();
-  devErr = r.error ? "Audio devices can't be read: " + r.error + " – run install.bat" : "";
-}
-function fillSelects() {
-  if (!S) return;
-  const inSel = $("input"), outSel = $("output");
-  inSel.innerHTML = ""; outSel.innerHTML = "";
-  option(inSel, "", "Choose your audio interface…");
-  option(outSel, "", "Windows default output");
-  for (const d of devices) {
-    const label = `${d.name}  ·  ${d.api}`;
-    if (d.inputs > 0) option(inSel, d.key, label);
-    if (d.outputs > 0) option(outSel, d.key, label);
-  }
-  for (const [sel, key] of [[inSel, S.settings.input], [outSel, S.settings.output]]) {
-    if (key && ![...sel.options].some(o => o.value === key)) option(sel, key, key + "  (not plugged in)");
-    sel.value = key || "";
-  }
-  $("block").value = String(S.settings.block);
-}
-
 // One status area: plain one-line messages, or a green "All good"
 let lastStatusKey = "";
 function showStatus(lines) {
@@ -624,15 +551,13 @@ function check(id, ok, text, todo = !ok) {
 }
 
 function render() {
-  const s = S, ser = s.engine === "serato";
-  if (CFG.engine && CFG.engine !== s.engine && !recalled()) { location.reload(); return; }   // the pads and knobs changed
+  const s = S;
   setText($("ver"), "v" + s.version);
   $("dot").className = "dot " + (s.running ? "on" : s.error ? "err" : "");
-  setText($("stateText"), s.running ? (ser ? "Driving Serato" : "Effects running") : s.error ? "Stopped (see below)" : "Stopped");
+  setText($("stateText"), s.running ? "Driving Serato" : s.error ? "Stopped (see below)" : "Stopped");
   setText($("power"), s.running ? "Stop" : "Start");
   $("power").className = "btn big " + (s.running ? "stop" : "go");
   const probs = [...(s.problems || [])];
-  if (devErr && !ser) probs.push({level: "error", text: devErr});
   if (updMsg) probs.push(updMsg);
   showStatus(probs);
 
@@ -651,13 +576,10 @@ function render() {
   let sync, sub;
   if (manual) { sync = "MANUAL"; sub = "your tapped or typed BPM · AUTO goes back to Serato"; }
   else if (linked) { sync = "LINK"; sub = "locked to Serato's beat"; }
-  else if (ser) { sync = "NO LINK"; sub = "click Link in Serato, or tap / type the BPM"; }
-  else if (s.running && s.mode === "AUTO") { sync = "LISTENING"; sub = "beat found in the music"; }
-  else if (!s.settings.link) { sync = "OFF"; sub = "Link is turned off"; }
   else if (!s.link_available) { sync = "NO LINK"; sub = "Link library missing, run install.bat"; }
-  else { sync = "WAITING"; sub = "turn on Link in Serato (see Cheat sheet)"; }
+  else { sync = "NO LINK"; sub = "click Link in Serato, or tap / type the BPM"; }
   setText($("sync"), sync); setText($("syncSub"), sub);
-  $("sync").style.color = (!manual && (linked || (s.running && s.mode === "AUTO"))) ? "var(--green)" : "var(--amber)";
+  $("sync").style.color = (!manual && linked) ? "var(--green)" : "var(--amber)";
   $("auto").classList.toggle("sel", !manual); $("tap").classList.toggle("sel", manual);
   if (document.activeElement !== $("bpmIn")) $("bpmIn").value = (s.running ? s.bpm : s.settings.manual_bpm).toFixed(1);
   if (!(Date.now() - nudgeBusy < 800)) $("nudge").value = s.settings.sync_nudge || 0;
@@ -665,14 +587,10 @@ function render() {
   setText($("nudgeTxt"), nv === 0 ? "0 ms" : `${Math.abs(nv)} ms ${nv > 0 ? "later" : "earlier"}`);
 
   // mode, decks, setup
-  $("layout").classList.toggle("hidden", !ser);
   [...$("layout").querySelectorAll("button")].forEach(x => x.classList.toggle("sel", x.dataset.v === s.layout));
   moveModeInd();
-  $("decksCard").classList.toggle("hidden", !ser);
-  $("seratoCard").classList.toggle("hidden", !ser); $("audioCard").classList.toggle("hidden", ser);
-  document.querySelectorAll(".seg.engine button").forEach(x => x.classList.toggle("sel", x.dataset.v === s.engine));
   const m = s.midi;
-  if (ser) {
+  {
     renderDecks(s);
     const cab = s.cable || {};
     check("ckCable", !!s.serato_port, cab.installing ? "installing… click Yes if Windows asks" :
@@ -688,26 +606,14 @@ function render() {
     check("ckMap", !!s.settings.serato_mapped, s.settings.serato_mapped ?
       "installed · in Serato's Setup > MIDI pick fxbox and press Load" : "one click, then load it in Serato");
     setText($("preset"), s.settings.serato_mapped ? "Again" : "Install");
+    $("preset").classList.toggle("go", !s.settings.serato_mapped);
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
     const f = s.following || "no";
     check("ckFollow", f === "yes", f === "yes" ? "GRV6 stem changes show up here" :
       f === "learning" ? "switch a stem on the LPD8 twice to finish" : f === "off" ? "Serato's lights didn't match, so it's off for now" : "tick Enable output lighting in Serato's Setup > MIDI", false);
     const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
     setText($("setupSub"), done ? "ready to play" : "a few things left");
-    const st = s.setup;
-    $("mapOn").classList.toggle("hidden", !st);
-    if (st) {
-      setText($("mapN"), `DECK ${st.deck} · STEP ${st.n} OF ${st.of} · ${st.label.toUpperCase()}` + (st.sent ? " · SENT" : ""));
-      setText($("mapWhere"), st.where);
-      setText($("mapNext"), st.n === st.of ? "Finish" : "Next (pad 2)");
-    }
     if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;
-  } else {
-    [...$("source").children].forEach(x => x.classList.toggle("sel", x.dataset.v === s.settings.source));
-    $("inRow").style.opacity = s.settings.source === "input" ? 1 : .45;
-    $("input").disabled = s.settings.source !== "input";
-    $("autostart").checked = !!s.settings.autostart;
-    setText($("audioInfo"), s.running ? `${s.cpu}% CPU · ${s.latency_ms ?? "?"} ms delay · ${s.xruns} glitches` : "");
   }
 
   // activity
@@ -732,8 +638,7 @@ async function poll() {
   try {
     const s = await api("/api/status");
     if (s.starting) { location.reload(); return; }
-    const first = !S; S = s;
-    if (first && s.engine !== "serato") await loadDevices();   // Serato mode needs no sound card list
+    S = s;
     render();
     updateFromStatus(s);
   } catch (e) {
@@ -750,29 +655,11 @@ async function act(path, body = {}) {
 }
 
 $("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
-document.querySelectorAll(".seg.engine").forEach(g => g.onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {engine: v}); });
-const setupAct = async (action, extra = {}) => {
-  S = await api("/api/setup", {action, ...extra});
-  if (action === "next" && !S.setup) await api("/api/settings", {serato_mapped: true});
-  render();
-};
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };
 $("preset").onclick = () => act("/api/serato_preset");
-$("manualMap").onclick = e => { e.preventDefault(); $("manualBtns").classList.toggle("hidden"); };
-$("map1").onclick = () => setupAct("start", {deck: 1});
-$("map2").onclick = () => setupAct("start", {deck: 2});
-$("mapSend").onclick = () => setupAct("send");
-$("mapNext").onclick = () => setupAct("next");
-$("mapBack").onclick = () => setupAct("back");
-$("mapDone").onclick = async () => { await setupAct("stop"); await api("/api/settings", {serato_mapped: true}); };
 $("how").addEventListener("toggle", () => { $("how").dataset.touched = "1"; });
-$("source").onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {source: v}); };
-$("input").onchange = e => act("/api/settings", {input: e.target.value});
-$("output").onchange = e => act("/api/settings", {output: e.target.value});
-$("block").onchange = e => act("/api/settings", {block: +e.target.value});
-$("autostart").onchange = e => act("/api/settings", {autostart: e.target.checked});
 $("nudge").oninput = () => { nudgeBusy = Date.now(); render(); };
 $("nudge").onchange = e => { nudgeBusy = Date.now(); act("/api/settings", {sync_nudge: +e.target.value}); };
 $("nudge").ondblclick = e => { e.target.value = 0; act("/api/settings", {sync_nudge: 0}); };
@@ -781,7 +668,6 @@ $("auto").onclick = () => act("/api/settings", {tempo: "auto"});
 $("bpmIn").onchange = e => { const v = parseFloat(e.target.value); if (v >= 50 && v <= 220) act("/api/settings", {tempo: "manual", manual_bpm: v}); };
 $("bpmIn").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
 $("cheat").onclick = () => window.open("/cheatsheet", "fxboxcheat", "width=1060,height=800");
-$("rescan").onclick = async () => { await act("/api/rescan"); if (S && S.engine !== "serato") await loadDevices(); };
 
 // ---- LPD8: live view and test pad in one -----------------------------------
 // Sends through the same POST /midi as the /pad page, so the hub handles it
@@ -809,7 +695,7 @@ const padName = i => (S && S.pads ? S.pads[i] : CFG.pages[0][1][i]) || "";
 const tp = $("tpanic");
 tp.addEventListener("pointerdown", e => { e.preventDefault(); tp.setPointerCapture?.(e.pointerId);
   tp.classList.add("on");
-  if (S && S.engine === "serato" && S.layout === "stems") api("/api/panic", {});   // stem pads can't be held
+  if (S && S.layout === "stems") api("/api/panic", {});   // stem pads can't be held
   else { tPress(3, true); tPress(7, true); } });
 for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
   tp.addEventListener(ev, () => { tp.classList.remove("on"); tPress(3, false); tPress(7, false); });
@@ -819,7 +705,7 @@ function tPress(i, on) {
   tPadEls[i].classList.toggle("on", on);
   if (on) replay(tPadEls[i], "hit");
   // send what the real LPD8 sends in the current mode (NOTE / CC)
-  if (S && S.engine === "serato" && S.layout === "stems") sendMidi({type: "control_change", control: CFG.padCCs[i], value: on ? 127 : 0});
+  if (S && S.layout === "stems") sendMidi({type: "control_change", control: CFG.padCCs[i], value: on ? 127 : 0});
   else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
 }
 for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
@@ -843,7 +729,7 @@ function syncTestPad(s) {                  // follow the real LPD8 too
     if (!(Date.now() - (tBusy[i] || 0) < 600)) el.value = Math.round(v * 127);
     setText(tKnobVals[i], (s.labels && s.labels[j]) || Math.round(v * 100) + "%");
   });
-  const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.engine === "serato" && s.layout === "stems";
+  const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.layout === "stems";
   tPadEls.forEach((el, i) => {
     const nm = padName(place(i)), l = el.querySelector(".l"), n = el.querySelector(".n");
     const shown = stemMode ? nm.split(" ").slice(1).join(" ") : nm;

@@ -139,13 +139,6 @@ def heard_from_serato(data):
     return CHANNELS.index(ch), STEM_NOTES[note], kind == 0x90 and vel > 0
 
 
-def describe(msg):
-    t, ch, num, val = msg
-    if t == "control_change":
-        return f"ch {ch + 1} CC {num} = {val}"
-    return f"ch {ch + 1} {'NOTE ON ' if t == 'note_on' else 'NOTE OFF'} {num}"
-
-
 # ---------------------------------------------------------------------------
 # Tempo: Serato Link, or tap / typed BPM
 # ---------------------------------------------------------------------------
@@ -279,7 +272,6 @@ class Brain:
         """What Serato should be doing now: {key: True} and {cc key: value}."""
         held = self.c.snapshot()
         stamps = self.c.stamp_snapshot()
-        k = self.c.knobs
         bpm, beat = self.clock.bpm_beat(now)
         self.bpm, self.beat = bpm, beat
 
@@ -513,74 +505,3 @@ class Brain:
 def fx_log(text):
     import logging
     logging.getLogger("hub").error("serato brain: %s", text)
-
-
-# ---------------------------------------------------------------------------
-# One-time mapping in Serato, driven from the LPD8 so Serato stays in front
-# ---------------------------------------------------------------------------
-
-SETUP_KEYS = list(TARGETS)
-
-
-def setup_step(deck, i):
-    """Plain instruction for mapping step i on a deck."""
-    key = SETUP_KEYS[i]
-    kind, _, label, where = TARGETS[key]
-    return {"key": key, "label": label, "kind": kind,
-            "where": where.format(d=deck + 1, u=deck + 1),
-            "n": i + 1, "of": len(SETUP_KEYS)}
-
-
-class Setup:
-    """Pad 1 sends this step's message to Serato (click the control in Serato
-    first), pad 2 goes to the next step, pad 3 back one. The hub shows the
-    steps and has the same buttons."""
-
-    def __init__(self, send):
-        self.send = send
-        self.active = False
-        self.deck = 0
-        self.i = 0
-        self.sent = False
-
-    def start(self, deck=0):
-        self.active, self.deck, self.i, self.sent = True, int(deck) % 2, 0, False
-
-    def stop(self):
-        self.active = False
-
-    def fire(self):
-        key = SETUP_KEYS[self.i]
-        if TARGETS[key][0] == "knob":
-            for v in (120, 124, 127):         # a little movement, ending at full
-                self.send(("control_change", CHANNELS[self.deck], TARGETS[key][1], v))
-        else:
-            for m in message_for(self.deck, key, True):
-                self.send(m)
-            if TARGETS[key][0] == "hold":
-                for m in message_for(self.deck, key, False):
-                    self.send(m)
-        self.sent = True
-
-    def move(self, step):
-        self.i = max(0, min(len(SETUP_KEYS) - 1, self.i + step))
-        self.sent = False
-
-    def pad(self, i):
-        """An LPD8 pad press while mapping."""
-        if i == 0:
-            self.fire()
-        elif i == 1:
-            if self.i == len(SETUP_KEYS) - 1:
-                self.active = False
-            else:
-                self.move(1)
-        elif i == 2:
-            self.move(-1)
-
-    def status(self):
-        if not self.active:
-            return None
-        st = setup_step(self.deck, self.i)
-        st.update({"deck": self.deck + 1, "sent": self.sent})
-        return st
