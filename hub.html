@@ -233,9 +233,8 @@
           <div class="seg" id="layout">
             <button data-v="fx" title="LPD8 NOTE button">Effects</button>
             <button data-v="stems" title="LPD8 PROG CHNG button: hit = stem off/on">Stems</button>
-            <button data-v="stems_hold" title="LPD8 CC button: stem off while held">Stems hold</button>
           </div></div>
-        <div class="note" style="margin:-4px 0 10px">Or use the LPD8's own buttons: <b>NOTE</b> = effects, <b>PROG CHNG</b> = stems (hit = off / on), <b>CC</b> = stems out while held. Top row = deck 1, bottom row = deck 2.</div>
+        <div class="note" style="margin:-4px 0 10px">Or use the LPD8's own buttons: <b>NOTE</b> = effects, <b>PROG CHNG</b> or <b>CC</b> = stems (hit = out, hit again = back). Top row = deck 1, bottom row = deck 2.</div>
         <div class="row"><label>To Serato via</label><div><b id="portName">—</b><div class="note" id="portNote"></div>
           <button class="btn go hidden" id="installCable" style="margin-top:8px">Install MIDI cable</button></div></div>
         <div id="mapIdle">
@@ -557,7 +556,6 @@ function tPress(i, on) {
   // send what the real LPD8 sends in the current mode (NOTE / PROG CHNG / CC)
   const lay = S ? S.layout : CFG.layout;
   if (S && S.engine === "serato" && lay === "stems") { if (on) sendMidi({type: "program_change", program: CFG.padProgs[i]}); }
-  else if (S && S.engine === "serato" && lay === "stems_hold") sendMidi({type: "control_change", control: CFG.padCCs[i], value: on ? 127 : 0});
   else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
 }
 for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below

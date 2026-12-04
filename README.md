@@ -54,8 +54,7 @@ FX slots and stems are on/off buttons in Serato: fxbox presses them once to swit
 The LPD8's own **NOTE / PROG CHNG / CC** buttons pick what the pads do (they light up, so you always know):
 
 - **NOTE: effects** (below).
-- **PROG CHNG: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
-- **CC: stems, held.** Same pads, but the stem is only out while you hold the pad.
+- **PROG CHNG or CC: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
 
 Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode. The effect pads work on the deck you last touched (a stem knob or stem pad), deck 1 to start with.
 

@@ -202,7 +202,7 @@ class Brain:
     everything fxbox turned on back off."""
 
     def __init__(self, controls, send, clock, layout="fx"):
-        self.layout = layout             # "fx", "stems" (hit = flip) or "stems_hold"
+        self.layout = layout             # "fx" or "stems" (hit = flip)
         self.latched = set()             # STEMS layout: (deck, key) switched off
         self.panic_seen = controls.panic_at
         self.c = controls
@@ -291,11 +291,7 @@ class Brain:
         return {(self.deck, key) for key in on}, ccs
 
     def want_stems(self, flips=()):
-        """Stems layouts. "stems" (PROG CHNG): each hit flips one stem.
-        "stems_hold" (CC): a stem is out while its pad is held."""
-        held = self.c.snapshot()
-        if self.layout == "stems_hold":
-            return set(self.latched) | {stem_pad(n) for n in held if n in STEM_PADS}, {}
+        """Stems layout (PROG CHNG or CC): each hit flips one stem."""
         for i in flips:                       # PROG CHNG hits (no release)
             self.latched ^= {stem_pad(STEM_PADS[i])}
         return set(self.latched), {}
@@ -324,8 +320,8 @@ class Brain:
             if held_stems:
                 self.deck = stem_pad(held_stems[-1])[0]
             deck = self.deck
-            if self.layout in ("stems", "stems_hold"):
-                on, ccs = self.want_stems(flips if self.layout == "stems" else ())
+            if self.layout == "stems":
+                on, ccs = self.want_stems(flips)
                 self.bpm, self.beat = self.clock.bpm_beat(now)
             else:
                 on, ccs = self.want(now)

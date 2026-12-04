@@ -273,7 +273,7 @@ def test_serato_setup_steps():
 
 def test_serato_stems_layouts():
     """PROG CHNG: top row = deck 1 stems, bottom row = deck 2, a hit flips
-    one off and on. CC: a stem is out while held. NOTE: back to the FX pads."""
+    one off and on, CC the same. NOTE: back to the FX pads."""
     c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     out = []
     b = se.Brain(c, out.append, se.Clock(), layout="stems")
@@ -300,12 +300,13 @@ def test_serato_stems_layouts():
     b.tick()
     assert set(b.state) == {(1, "STEM VOCALS"), (0, "FX1")}, b.state
     c.pad(0, False, "lpd8")
-    b.layout = "stems_hold"                        # CC button: hold = out
+    b.layout = "stems"                             # CC button: a hit flips too
     c.pad_names = list(se.STEM_PADS)
     fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=127)
-    b.tick()
-    assert (0, "STEM VOCALS") in b.state
     fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=0)
+    b.tick()
+    assert (0, "STEM VOCALS") in b.state           # stays out after letting go
+    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=127)
     b.tick()
     assert (0, "STEM VOCALS") not in b.state
     c.panic()                                      # PANIC: every stem back

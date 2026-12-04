@@ -1360,7 +1360,8 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
         i = PAD_PROGS.index(program)
         controls.push(f"flip{i}")
     elif kind == "control_change" and control in PAD_CCS:
-        controls.pad(PAD_CCS.index(control), value > 0, source=source)
+        if value > 0:                       # CC pads: a hit flips, like PROG CHNG
+            controls.push(f"flip{PAD_CCS.index(control)}")
     elif kind == "control_change":
         if control in KNOBS:
             controls.knob(KNOBS.index(control), value / 127)

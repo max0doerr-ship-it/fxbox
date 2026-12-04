@@ -293,7 +293,7 @@ class Midi:
         # the LPD8's NOTE / PROG CHNG / CC buttons pick the layout in Serato mode
         mode = fx.pad_mode(kind, note=note, control=control, program=program)
         if mode and self.hub.serato_mode and not (self.hub.setup and self.hub.setup.active):
-            self.hub.set_layout({"note": "fx", "prog": "stems", "cc": "stems_hold"}[mode])
+            self.hub.set_layout({"note": "fx", "prog": "stems", "cc": "stems"}[mode])
         setup = self.hub.setup
         if setup is not None and setup.active and kind in ("note_on", "note_off") \
                 and note in fx.PADS:
@@ -995,7 +995,7 @@ class Hub:
             if k not in DEFAULTS:
                 continue
             if k == "layout":
-                if v in ("fx", "stems", "stems_hold") and self.serato_mode:
+                if v in ("fx", "stems") and self.serato_mode:
                     self.set_layout(v)
                 continue
             if k == "engine":
