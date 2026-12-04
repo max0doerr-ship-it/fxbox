@@ -210,7 +210,7 @@ def test_serato_toggles_shared():
 
 def test_serato_build_rolls_shrink():
     c, b, out = brain()
-    c.knob(5, 0.0)                                 # BUILD LEN: 2 bars = 8 beats
+    c.knob(6, 0.0)                                 # BUILD LEN: 2 bars = 8 beats
     c.pad(5, True, "lpd8")
     t0 = c.stamp_snapshot()["BUILD"]
     rolls = []
@@ -221,7 +221,7 @@ def test_serato_build_rolls_shrink():
         if not rolls or rolls[-1] != held[0]:
             rolls.append(held[0])
     assert rolls == ["ROLL4", "ROLL3", "ROLL2", "ROLL1", "ROLL0"], rolls
-    assert b.cc[(0, "FX3D")] == round(127 * c.knobs[2])
+    assert b.cc[(0, "FX3D")] == 127
     c.pad(5, False, "lpd8")
     b.tick(t0 + 5)
     assert not b.state, b.state
@@ -263,12 +263,78 @@ def test_serato_setup_steps():
     st.pad(0)
     assert sent == [("note_on", 14, 0, 127), ("note_off", 14, 0, 0)], sent
     st.pad(1)
+    st.i = se.SETUP_KEYS.index("FXD")              # a knob step
     sent.clear()
     st.pad(0)
     assert sent and all(m[0] == "control_change" for m in sent)
     for _ in range(40):
         st.pad(1)
     assert not st.active                           # past the last step: done
+
+
+def test_serato_stems_layouts():
+    """PROG CHNG: top row = deck 1 stems, bottom row = deck 2, a hit flips
+    one off and on. CC: a stem is out while held. NOTE: back to the FX pads."""
+    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    out = []
+    b = se.Brain(c, out.append, se.Clock(), layout="stems")
+    assert fx.pad_mode("program_change", program=6) == "prog"
+    assert fx.pad_mode("control_change", control=fx.PAD_CCS[0]) == "cc"
+    assert fx.pad_mode("note_on", note=36) == "note"
+    assert fx.pad_mode("control_change", control=70) is None     # a knob
+    hit = lambda i: fx.handle_midi(c, "program_change", program=fx.PAD_PROGS[i])
+    hit(6)                                         # pad 7: L BASS
+    b.tick()
+    assert b.state == {(0, "STEM BASS"): True}, b.state
+    assert out == [("note_on", 13, 32, 127), ("note_off", 13, 32, 0)], out
+    b.tick()
+    assert len(out) == 2
+    hit(0)                                         # pad 1: R VOCALS
+    b.tick()
+    assert set(b.state) == {(0, "STEM BASS"), (1, "STEM VOCALS")}, b.state
+    hit(6)                                         # L BASS again: back on
+    b.tick()
+    assert set(b.state) == {(1, "STEM VOCALS")}, b.state
+    b.layout = "fx"                                # NOTE button: FX pads,
+    c.pad_names = list(se.PADS)                    # the stem stays off
+    c.pad(0, True, "lpd8")
+    b.tick()
+    assert set(b.state) == {(1, "STEM VOCALS"), (0, "FX1")}, b.state
+    c.pad(0, False, "lpd8")
+    b.layout = "stems_hold"                        # CC button: hold = out
+    c.pad_names = list(se.STEM_PADS)
+    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=127)
+    b.tick()
+    assert (0, "STEM VOCALS") in b.state
+    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=0)
+    b.tick()
+    assert (0, "STEM VOCALS") not in b.state
+    c.panic()                                      # PANIC: every stem back
+    b.tick()
+    assert not b.state, b.state
+
+
+def test_serato_knob_pickup():
+    """Stem levels follow the knob, and after a deck switch a knob only takes
+    over once it reaches that deck's level, so nothing jumps."""
+    c, b, out = brain()
+    c.knob(2, 0.2)                                 # K3 bass level, deck 1
+    b.tick()
+    assert b.cc[(0, "LVL BASS")] == round(127 * 0.2)
+    c.knob(7, 1.0)                                 # deck 2: first time, follows at once
+    b.tick()
+    c.knob(2, 0.9)
+    b.tick()
+    assert b.cc[(1, "LVL BASS")] == round(127 * 0.9)
+    c.knob(7, 0.0)                                 # back to deck 1 (bass at 20%)
+    b.tick()
+    c.knob(2, 0.8)
+    b.tick()
+    assert b.cc[(0, "LVL BASS")] == round(127 * 0.2), "jumped before pickup"
+    assert b.labels()[2] == "→ 20%"
+    c.knob(2, 0.1)                                 # passes 20%: picked up
+    b.tick()
+    assert b.cc[(0, "LVL BASS")] == round(127 * 0.1)
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

@@ -29,42 +29,55 @@ import fxbox as fx
 # The one fixed layout
 # ---------------------------------------------------------------------------
 
-PADS = ["ECHO", "REVERB", "ROLL", "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "STEMS"]
-KNOB_NAMES = ["ECHO AMT", "VERB AMT", "BUILD FX", "STEMS PAD",
-              "ROLL LEN", "BUILD LEN", "FREE", "DECK"]
-KNOB_DEFAULTS = [0.5, 0.5, 0.8, 0.0, 0.5, 0.6, 0.5, 0.0]
+PADS = ["ECHO", "REVERB", "ROLL", "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
+KNOB_NAMES = ["VOCALS", "MELODY", "BASS", "DRUMS",
+              "FX DEPTH", "FX BEATS", "BUILD LEN", "DECK"]
+KNOB_DEFAULTS = [1.0, 1.0, 1.0, 1.0, 0.5, 0.5, 0.6, 0.0]
+# Knob pickup: a knob only takes over once it reaches the value Serato last
+# got for that deck, so switching decks never makes a level jump.
+PICKUP = 3 / 127
 
 STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"]
-# what pad 8 (STEMS) takes out while held, picked with K4
-STEMS_PAD = [("DRUMS ONLY", {"VOCALS", "MELODY", "BASS"}),
-             ("DRUMS + BASS", {"VOCALS", "MELODY"}),
-             ("NO VOCALS", {"VOCALS"}),
-             ("ACAPELLA", {"MELODY", "BASS", "DRUMS"})]
+
+# The STEMS layout (picked in the hub instead of the FX pads): top row = deck 1
+# (left), bottom row = deck 2 (right), vocals / melody / bass / drums left to
+# right. Each press switches that stem off, the next press brings it back.
+STEM_PADS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS",
+             "L VOCALS", "L MELODY", "L BASS", "L DRUMS"]
+
+
+def stem_pad(name):
+    """'L BASS' -> (deck 0, 'STEM BASS')"""
+    side, stem = name.split(" ", 1)
+    return (0 if side == "L" else 1), "STEM " + stem
 ROLL_LENS = [1/16, 1/8, 1/4, 1/2, 1.0]
 BUILD_LENS = fx.BUILD_LENS                  # 2, 4, 8 or 16 bars
 CHANNELS = [13, 14]                         # 0-based: MIDI channels 14 and 15
 PORT_NAMES = ["fxbox", "loopmidi", "loopback a", "loopback"]   # loopMIDI, or Windows 11's built-in loopback (fxbox sends into A, Serato listens on B)
 
 PAD_HELP = {
-    "ECHO": "Serato's echo (FX slot 1) while held. Amount on K1.",
-    "REVERB": "Serato's reverb (FX slot 2) while held. Amount on K2.",
-    "ROLL": "Loop roll while held. Length on K5.",
+    "ECHO": "Serato's echo (FX slot 1) while held. Amount on K5.",
+    "REVERB": "Serato's reverb (FX slot 2) while held. Amount on K5.",
+    "ROLL": "Loop roll while held. Length on K6.",
     "BASS KILL": "Takes the bass stem out while held.",
     "ECHO OUT": "Echo on now, the track cuts out on the next beat and only the echo rings. Let go to bring it back.",
     "BUILD": "Roll that keeps getting shorter while FX slot 3 rises. Let go to drop.",
     "REVERSE": "Plays backwards while held, the track carries on underneath (Serato's censor).",
-    "STEMS": "Strips the track while held: drums only, drums + bass, no vocals or acapella (K4).",
+    "DRUMS ONLY": "Vocals, melody and bass out while held, just the drums play.",
 }
 KNOB_HELP = {
-    "ECHO AMT": ["echo depth in Serato", ""],
-    "VERB AMT": ["reverb depth in Serato", ""],
-    "BUILD FX": ["how far FX slot 3 rises", "during BUILD"],
-    "STEMS PAD": ["what pad 8 keeps: drums,", "drums + bass, no vocals, acapella"],
-    "ROLL LEN": ["1/16 to 1 beat", ""],
+    "VOCALS": ["vocals stem level", "on the K8 deck"],
+    "MELODY": ["melody stem level", "on the K8 deck"],
+    "BASS": ["bass stem level", "on the K8 deck"],
+    "DRUMS": ["drums stem level", "on the K8 deck"],
+    "FX DEPTH": ["Serato FX depth", "(dry/wet)"],
+    "FX BEATS": ["FX beats and roll length", "1/16 to 1 beat"],
     "BUILD LEN": ["2, 4, 8 or 16 bars", ""],
-    "FREE": ["map it to anything", "in Serato"],
     "DECK": ["left: deck 1", "right: deck 2"],
 }
+for _n in STEM_PADS:
+    PAD_HELP[_n] = (f"Deck {1 if _n[0] == 'L' else 2}: {_n[2:].lower()} off. "
+                    "Press again to bring it back.")
 
 # ---------------------------------------------------------------------------
 # What fxbox sends, and where to click in Serato to map it
@@ -75,9 +88,7 @@ KNOB_HELP = {
 #   "knob": a CC
 TARGETS = collections.OrderedDict([
     ("FX1",   ("toggle", 0, "Echo",    "FX unit {u}: the on/off button of slot 1. Pick Echo in that slot first.")),
-    ("FX1D",  ("knob",   0, "Echo amount", "FX unit {u}: the depth knob of slot 1.")),
     ("FX2",   ("toggle", 1, "Reverb",  "FX unit {u}: the on/off button of slot 2. Pick Reverb in that slot first.")),
-    ("FX2D",  ("knob",   1, "Reverb amount", "FX unit {u}: the depth knob of slot 2.")),
     ("FX3",   ("toggle", 2, "Build FX", "FX unit {u}: the on/off button of slot 3. Pick a riser there first (a high-pass filter or noise works well).")),
     ("FX3D",  ("knob",   2, "Build FX amount", "FX unit {u}: the depth knob of slot 3.")),
     ("ROLL0", ("hold",  10, "Roll 1/16", "Deck {d}: loop roll 1/16.")),
@@ -90,9 +101,16 @@ TARGETS = collections.OrderedDict([
     ("STEM MELODY", ("toggle", 31, "Melody off", "Deck {d}: the Melody stem button.")),
     ("STEM BASS",   ("toggle", 32, "Bass off",   "Deck {d}: the Bass stem button.")),
     ("STEM DRUMS",  ("toggle", 33, "Drums off",  "Deck {d}: the Drums stem button.")),
-    ("FREE",  ("knob",   7, "K7", "Optional: anything you want K7 to control on deck {d}. Press NEXT to skip.")),
+    ("LVL VOCALS", ("knob", 10, "Vocals level", "Deck {d}: the Vocals stem level.")),
+    ("LVL MELODY", ("knob", 11, "Melody level", "Deck {d}: the Melody stem level.")),
+    ("LVL BASS",   ("knob", 12, "Bass level",   "Deck {d}: the Bass stem level.")),
+    ("LVL DRUMS",  ("knob", 13, "Drums level",  "Deck {d}: the Drums stem level.")),
+    ("FXD",     ("knob", 3, "FX depth", "FX unit {u}: the main depth (dry/wet) knob.")),
+    ("FXBEATS", ("knob", 4, "FX beats", "FX unit {u}: the beats control (skip with Next if Serato won't take a knob there).")),
 ])
-KNOB_FORWARD = {0: "FX1D", 1: "FX2D", 6: "FREE"}     # knob index -> CC target
+# knob index -> CC target, sent with pickup
+KNOB_FORWARD = {0: "LVL VOCALS", 1: "LVL MELODY", 2: "LVL BASS", 3: "LVL DRUMS",
+                4: "FXD", 5: "FXBEATS"}
 
 
 def pick(options, v):
@@ -193,7 +211,12 @@ class Brain:
     of one doesn't switch off the other, and PANIC (nothing held) switches
     everything fxbox turned on back off."""
 
-    def __init__(self, controls, send, clock):
+    def __init__(self, controls, send, clock, layout="fx"):
+        self.layout = layout             # "fx", "stems" (hit = flip) or "stems_hold"
+        self.latched = set()             # STEMS layout: (deck, key) switched off
+        self.panic_seen = controls.panic_at
+        self.picked = set()              # (deck, knob target) that follow the knob now
+        self.last_deck = 0
         self.c = controls
         self.send = send                 # send((type, channel, number, value))
         self.clock = clock
@@ -217,6 +240,8 @@ class Brain:
             return                       # BUILD's rise: don't flood the hub's list
         if TARGETS[key][0] == "knob":
             txt = f"{label} {round(100 * value / 127)}%"
+        elif key.startswith("STEM "):
+            txt = f"{key[5:].lower()} {'out' if on else 'back in'}"
         else:
             txt = f"{label} {'on' if on else 'off'}"
         self.out_log.appendleft({"t": time.time(), "src": "SERATO",
@@ -255,12 +280,12 @@ class Brain:
             on.add("FX2")
         roll = None                                   # (press counter, length)
         if "ROLL" in held:
-            roll = (held["ROLL"], pick(ROLL_LENS, k[4]))
+            roll = (held["ROLL"], pick(ROLL_LENS, k[5]))
         if "BUILD" in held:
             beats = max(0.0, now - self.started["BUILD"][1]) * bpm / 60.0
-            p = min(1.0, beats / pick(BUILD_LENS, k[5]))
+            p = min(1.0, beats / pick(BUILD_LENS, k[6]))
             on.add("FX3")
-            ccs["FX3D"] = int(round(127 * k[2] * p))
+            ccs["FX3D"] = int(round(127 * p))
             if roll is None or held["BUILD"] > roll[0]:
                 roll = (held["BUILD"], fx.build_roll_len(p))
         if roll:
@@ -270,42 +295,76 @@ class Brain:
         out = set()
         if "BASS KILL" in held:
             out.add("BASS")
-        if "STEMS" in held:
-            out |= pick(STEMS_PAD, k[3])[1]
+        if "DRUMS ONLY" in held:
+            out |= {"VOCALS", "MELODY", "BASS"}
         if "ECHO OUT" in held and now >= self.started["ECHO OUT"][1]:
             out |= set(STEMS)
         on |= {"STEM " + s for s in out}
-        return on, ccs
+        deck = 1 if k[7] >= 0.5 else 0
+        return {(deck, key) for key in on}, ccs
+
+    def want_stems(self, flips=()):
+        """Stems layouts. "stems" (PROG CHNG): each hit flips one stem.
+        "stems_hold" (CC): a stem is out while its pad is held."""
+        held = self.c.snapshot()
+        if self.layout == "stems_hold":
+            return set(self.latched) | {stem_pad(n) for n in held if n in STEM_PADS}, {}
+        for i in flips:                       # PROG CHNG hits (no release)
+            self.latched ^= {stem_pad(STEM_PADS[i])}
+        return set(self.latched), {}
 
     def tick(self, now=None):
         now = time.perf_counter() if now is None else now
         with self.lock:
+            flips = []
             for ev, t in self.c.pop_events():
                 if ev == "tap":
                     self.clock.tap(now - max(0.0, time.monotonic() - t))
+                elif ev.startswith("flip"):
+                    flips.append(int(ev[4:]))
+            if self.c.panic_at != self.panic_seen:     # PANIC: every stem back
+                self.panic_seen = self.c.panic_at
+                self.latched.clear()
             k = self.c.knobs
             deck = 1 if k[7] >= 0.5 else 0
             self.deck = deck
-            on, ccs = self.want(now)
+            if self.layout in ("stems", "stems_hold"):
+                on, ccs = self.want_stems(flips if self.layout == "stems" else ())
+                self.bpm, self.beat = self.clock.bpm_beat(now)
+            else:
+                on, ccs = self.want(now)
+                on |= self.latched            # stems switched off in the stems layout stay off
             # switch off first (old roll before the new one, the old deck's
             # effects when K8 moves), then switch on
-            for (d, key) in sorted(self.state):
-                if d != deck or key not in on:
-                    self._set(d, key, False)
-            for key in sorted(on):
-                if (deck, key) not in self.state:
-                    self._set(deck, key, True)
+            for dk in sorted(self.state):
+                if dk not in on:
+                    self._set(dk[0], dk[1], False)
+            for dk in sorted(on):
+                if dk not in self.state:
+                    self._set(dk[0], dk[1], True)
             for key, v in ccs.items():
                 if self.cc.get((deck, key)) != v:
                     self.cc[(deck, key)] = v
                     self._emit(deck, key, value=v)
-            # knobs that go straight through to Serato, when they're turned
+            # knobs that go straight through to Serato, with pickup
             for i, key in KNOB_FORWARD.items():
-                if k[i] != self.knob_last[i]:
-                    v = int(round(127 * k[i]))
-                    if self.cc.get((deck, key)) != v:
-                        self.cc[(deck, key)] = v
-                        self._emit(deck, key, value=v)
+                prev, new = self.knob_last[i], k[i]
+                if new == prev:
+                    continue
+                last = self.cc.get((deck, key))
+                if last is not None and (deck, key) not in self.picked:
+                    lv = last / 127
+                    crossed = (prev - lv) * (new - lv) <= 0
+                    if not (crossed or abs(new - lv) <= PICKUP):
+                        continue                  # not there yet: Serato keeps its value
+                self.picked.add((deck, key))
+                v = int(round(127 * new))
+                if last != v:
+                    self.cc[(deck, key)] = v
+                    self._emit(deck, key, value=v)
+            if deck != self.last_deck:            # other deck: pick knobs up again
+                self.picked = set()
+                self.last_deck = deck
             self.knob_last = list(k)
 
     def all_off(self):
@@ -337,15 +396,28 @@ class Brain:
     def labels(self):
         k = self.c.knobs
         pct = lambda v: f"{round(100 * v)}%"
-        return [pct(k[0]), pct(k[1]), pct(k[2]), pick(STEMS_PAD, k[3])[0],
-                fx.fmt_beats(pick(ROLL_LENS, k[4])), f"{pick(BUILD_LENS, k[5]) // 4} bars",
-                pct(k[6]), f"DECK {2 if k[7] >= 0.5 else 1}"]
+        lab = [pct(k[0]), pct(k[1]), pct(k[2]), pct(k[3]), pct(k[4]),
+               fx.fmt_beats(pick(ROLL_LENS, k[5])), f"{pick(BUILD_LENS, k[6]) // 4} bars",
+               f"DECK {2 if k[7] >= 0.5 else 1}"]
+        # a knob still waiting to be picked up shows where Serato is
+        for i, key in KNOB_FORWARD.items():
+            last = self.cc.get((self.deck, key))
+            if i < 5 and last is not None and (self.deck, key) not in self.picked:
+                lab[i] = f"→ {round(100 * last / 127)}%"
+        return lab
 
     def status(self):
         with self.lock:
-            active = [TARGETS[key][2] for (d, key) in sorted(self.state) if d == self.deck]
+            if self.layout != "fx":
+                active = [f"{'L' if d == 0 else 'R'} {TARGETS[key][2].lower()}"
+                          for (d, key) in sorted(self.state)]
+            else:
+                active = [TARGETS[key][2] for (d, key) in sorted(self.state) if d == self.deck]
         return {"bpm": self.bpm, "mode": self.clock.mode(), "beat": self.beat, "page": 0,
-                "held": list(self.c.snapshot()), "armed": None,
+                "held": (list(self.c.snapshot()) if self.layout == "fx" else
+                         [n for n in STEM_PADS if stem_pad(n) in self.latched
+                          or n in self.c.snapshot()]),
+                "armed": None,
                 "knobs": list(self.c.knobs), "level": 0, "active": active,
                 "labels": self.labels(), "deck": self.deck + 1}
 

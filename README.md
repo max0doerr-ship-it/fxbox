@@ -1,6 +1,6 @@
 # fxbox
 
-Play Serato's own effects from an Akai LPD8, with one-button combos Serato can't do on its own: a build-up whose roll keeps getting shorter while an FX rises, an echo out that cuts the track on the beat, stem tricks, and PANIC. No audio interface needed: fxbox sends MIDI to Serato through **loopMIDI**, a free virtual MIDI cable, and Serato makes the sound.
+Play Serato's own effects and stems from an Akai LPD8, with one-button combos Serato can't do on its own: a build-up whose roll keeps getting shorter while an FX rises, an echo out that cuts the track on the beat, stem pads for both decks, and PANIC. No audio interface needed: fxbox sends MIDI to Serato through its own virtual **fxbox** MIDI port, and Serato makes the sound.
 
 (fxbox can still make its own sound too, with the demo beat or an audio interface: pick **fxbox (demo)** as the mode in the hub. See "Built-in sound" below.)
 
@@ -38,50 +38,58 @@ The **Test pad** in the hub (show or hide it with the Test pad button) and the p
 
 ## Serato setup (once)
 
-1. Install **loopMIDI** (free, by Tobias Erichsen), open it and click **+** to add a port. Leave it running (it can start with Windows). fxbox finds it by itself: the hub's Serato tile says READY.
-2. In Serato: **Setup > MIDI**, make a **new preset** called fxbox. Serato forgets mappings that aren't saved in a preset.
+1. In the hub's Serato setup card, press **Install MIDI cable** (once). It installs loopMIDI's driver with winget, and Windows asks once for permission. From then on fxbox makes its own **fxbox** MIDI port every time it runs: you never open loopMIDI. (A loopMIDI port you made yourself, or Windows 11's built-in MIDI loopback, also work.)
+2. In Serato: **Setup > MIDI**, turn on **fxbox** and make a **new preset** called fxbox. Serato forgets mappings that aren't saved in a preset.
 3. Pick the FX in **FX unit 1** (used for deck 1) and **FX unit 2** (deck 2): slot 1 **Echo**, slot 2 **Reverb**, slot 3 a **riser** (a high-pass filter or noise).
 4. Click **MIDI** at the top left of Serato, then press **Start mapping deck 1** in the hub's Serato setup card.
-5. The hub shows one control at a time. Click it in Serato, then press **pad 1** on the LPD8 (Serato stays in front). The grey box turns blue. **Pad 2** = next, **pad 3** = back. 17 steps per deck, about 5 minutes.
+5. The hub shows one control at a time. Click it in Serato, then press **pad 1** on the LPD8 (Serato stays in front). The grey box turns blue. **Pad 2** = next, **pad 3** = back. 20 steps per deck, about 5 minutes. Press Next to skip anything Serato won't take.
 6. Do the same for **deck 2**, click MIDI again in Serato to leave mapping mode, and save the preset.
 
-What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems, CC 0–2 the FX depths and CC 7 the free knob K7.
+What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. CC 2 is FX slot 3's depth (BUILD), CC 3 the FX depth, CC 4 FX beats and CC 10–13 the four stem levels.
 
 FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off. If you also switch one by hand on the GRV6 while fxbox holds it, they can get out of step. Press it once by hand to fix it.
 
 ## The layout
 
-One fixed layout, so you can play it blind while Serato stays in focus.
+The LPD8's own **NOTE / PROG CHNG / CC** buttons pick what the pads do (they light up, so you always know):
 
-**Pads (hold):**
+- **NOTE: effects** (below).
+- **PROG CHNG: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
+- **CC: stems, held.** Same pads, but the stem is only out while you hold the pad.
 
-| Top row | Pad 5 ECHO OUT | Pad 6 BUILD | Pad 7 REVERSE | Pad 8 STEMS |
+Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode.
+
+**Effect pads (NOTE, hold):**
+
+| Top row | Pad 5 ECHO OUT | Pad 6 BUILD | Pad 7 REVERSE | Pad 8 DRUMS ONLY |
 |---|---|---|---|---|
 | **Bottom row** | **Pad 1 ECHO** | **Pad 2 REVERB** | **Pad 3 ROLL** | **Pad 4 BASS KILL** |
 
 - **ECHO / REVERB:** Serato's echo (FX slot 1) or reverb (slot 2) while held.
-- **ROLL:** loop roll while held, length on K5.
+- **ROLL:** loop roll while held, length on K6.
 - **BASS KILL:** the bass stem out while held.
 - **ECHO OUT:** echo on straight away. On the next beat the track cuts out (all stems off) and only the echo rings. Let go to bring it back.
-- **BUILD:** a loop roll that keeps getting shorter (1 beat down to 1/16) over 2–16 bars while FX slot 3 rises. Let go for the drop.
+- **BUILD:** a loop roll that keeps getting shorter (1 beat down to 1/16) over 2–16 bars (K7) while FX slot 3 rises. Let go for the drop.
 - **REVERSE:** Serato's censor. Plays backwards while held, and the track carries on underneath.
-- **STEMS:** strips the track while held. K4 picks drums only, drums + bass, no vocals or acapella.
+- **DRUMS ONLY:** vocals, melody and bass out while held.
 - **PANIC: pads 4 + 8 together.** Everything fxbox switched on in Serato goes off at once.
 
-Two pads can share one thing (ECHO and ECHO OUT both use the echo, BASS KILL and STEMS both use stems). Letting go of one doesn't switch off the other.
+Two pads can share one thing (ECHO and ECHO OUT both use the echo, BASS KILL and DRUMS ONLY both use stems). Letting go of one doesn't switch off the other.
 
 **Knobs:**
 
 | Knob | Sets |
 |---|---|
-| 1 ECHO AMT | echo depth in Serato |
-| 2 VERB AMT | reverb depth in Serato |
-| 3 BUILD FX | how far FX slot 3 rises during BUILD |
-| 4 STEMS PAD | what pad 8 keeps: drums, drums + bass, no vocals, acapella |
-| 5 ROLL LEN | 1/16 to 1 beat |
-| 6 BUILD LEN | 2, 4, 8 or 16 bars (starts at 8) |
-| 7 FREE | map it to anything you like in Serato |
-| 8 DECK | left: deck 1, right: deck 2 |
+| 1 VOCALS | vocals stem level |
+| 2 MELODY | melody stem level |
+| 3 BASS | bass stem level |
+| 4 DRUMS | drums stem level |
+| 5 FX DEPTH | Serato's FX depth (dry/wet) |
+| 6 FX BEATS | FX beats, and the roll length (1/16 to 1 beat) |
+| 7 BUILD LEN | 2, 4, 8 or 16 bars (starts at 8) |
+| 8 DECK | left: deck 1, right: deck 2 (what K1–K6 and the effect pads work on) |
+
+Knob pickup: after you switch decks, a knob only takes over once you turn it past where that deck already is, so levels never jump. Until then the hub shows where Serato is (for example "→ 20%").
 
 The **Cheat sheet** button in the hub shows all of this on one page you can print.
 

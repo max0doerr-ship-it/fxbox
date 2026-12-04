@@ -54,6 +54,10 @@ PADS = [36, 37, 38, 39, 40, 41, 42, 43]
 KNOBS = [70, 71, 72, 73, 74, 75, 76, 77]
 # Also accepted: the original LPD8 (MK1)'s knob CCs (1..8)
 KNOBS_ALT = [1, 2, 3, 4, 5, 6, 7, 8]
+# The LPD8's CC and PROG CHNG buttons make the pads send these instead of
+# notes (Serato mode uses that to switch the pads to the stems layout)
+PAD_CCS = [16, 17, 18, 19, 20, 21, 22, 23]
+PAD_PROGS = [0, 1, 2, 3, 4, 5, 6, 7]
 
 # One fixed layout, so you can play it blind while Serato has focus.
 # Pads 1-4 are the bottom row, 5-8 the top row, like the real LPD8.
@@ -1332,13 +1336,31 @@ class BeatDetector:
 # MIDI (real LPD8)
 # --------------------------------------------------------------------------
 
+def pad_mode(kind, note=None, control=None, program=None):
+    """Which of the LPD8's pad buttons is lit, from what a pad sent:
+    "note", "cc" or "prog". None if it wasn't a pad."""
+    if kind in ("note_on", "note_off") and note in PADS:
+        return "note"
+    if kind == "control_change" and control in PAD_CCS:
+        return "cc"
+    if kind == "program_change" and program in PAD_PROGS:
+        return "prog"
+    return None
+
+
 def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
-                source="lpd8"):
+                source="lpd8", program=None):
     """The one place LPD8 messages are turned into effects. The real LPD8 and
     the on-screen pad both come through here with the same notes and CCs."""
     if kind in ("note_on", "note_off") and note in PADS:
         on = kind == "note_on" and velocity > 0
         controls.pad(PADS.index(note), on, source=source)
+    elif kind == "program_change" and program in PAD_PROGS:
+        # PROG CHNG pads send one message per hit, nothing on release
+        i = PAD_PROGS.index(program)
+        controls.push(f"flip{i}")
+    elif kind == "control_change" and control in PAD_CCS:
+        controls.pad(PAD_CCS.index(control), value > 0, source=source)
     elif kind == "control_change":
         if control in KNOBS:
             controls.knob(KNOBS.index(control), value / 127)

@@ -3,6 +3,32 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.1  (4 Dec 2026)  -  stem pads, mode buttons, own MIDI cable
+---------------------------------------------------------------------
+Press Stop, then Update in fxbox.
+
+  - The LPD8's NOTE / PROG CHNG / CC buttons now switch what the pads do:
+      NOTE      = the effect pads
+      PROG CHNG = stems: top row deck 1 (left), bottom row deck 2 (right),
+                  vocals, melody, bass, drums. Hit = out, hit again = back.
+      CC        = the same stem pads, but out only while held
+    Stems you take out stay out when you go back to NOTE. PANIC brings
+    everything back. The test pad sends the same messages as the LPD8 in
+    each mode.
+  - New knobs: K1-K4 stem levels (vocals, melody, bass, drums), K5 FX
+    depth, K6 FX beats (also the roll length), K7 build length, K8 deck.
+    Knob pickup: after switching decks a knob only takes over once it
+    reaches where that deck already is, so nothing jumps.
+  - Pad 8 is now DRUMS ONLY (vocals, melody and bass out while held).
+  - fxbox makes its own "fxbox" MIDI port to Serato. Press "Install MIDI
+    cable" once in the hub (Windows asks for permission once). You never
+    have to open loopMIDI or add a port. Windows 11's built-in MIDI
+    loopback also works.
+  - Mapping helper: 20 steps per deck now (stem levels, FX depth, FX
+    beats added). Remap once after updating.
+  - 2 more self-tests (17 in all).
+
+
 VERSION 4.0  (4 Dec 2026)  -  the LPD8 drives Serato, no interface
 -------------------------------------------------------------------
 Press Stop, then Update in fxbox. Then do the one-time Serato setup in

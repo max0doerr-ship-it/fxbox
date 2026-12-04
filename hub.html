@@ -229,13 +229,21 @@
             <button data-v="serato">Serato's FX</button>
             <button data-v="audio">fxbox (demo)</button>
           </div></div>
-        <div class="row"><label>To Serato via</label><div><b id="portName">—</b><div class="note" id="portNote"></div></div></div>
+        <div class="row"><label>Pads</label>
+          <div class="seg" id="layout">
+            <button data-v="fx" title="LPD8 NOTE button">Effects</button>
+            <button data-v="stems" title="LPD8 PROG CHNG button: hit = stem off/on">Stems</button>
+            <button data-v="stems_hold" title="LPD8 CC button: stem off while held">Stems hold</button>
+          </div></div>
+        <div class="note" style="margin:-4px 0 10px">Or use the LPD8's own buttons: <b>NOTE</b> = effects, <b>PROG CHNG</b> = stems (hit = off / on), <b>CC</b> = stems out while held. Top row = deck 1, bottom row = deck 2.</div>
+        <div class="row"><label>To Serato via</label><div><b id="portName">—</b><div class="note" id="portNote"></div>
+          <button class="btn go hidden" id="installCable" style="margin-top:8px">Install MIDI cable</button></div></div>
         <div id="mapIdle">
           <div class="steps">
             <div class="n">ONCE, BEFORE THE FIRST GIG</div>
             <ol>
-              <li>Install and open <b>loopMIDI</b> (free). Click <b>+</b> to add a port. fxbox finds it by itself.</li>
-              <li>In Serato: <b>Setup &gt; MIDI</b>, make a <b>new preset</b> called fxbox.</li>
+              <li>Press <b>Install MIDI cable</b> above if it's showing (once; click Yes when Windows asks). fxbox then makes its own <b>fxbox</b> MIDI port whenever it runs.</li>
+              <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b> and make a <b>new preset</b> called fxbox.</li>
               <li>Pick the FX for <b>FX unit 1</b> (deck 1) and <b>FX unit 2</b> (deck 2): slot 1 <b>Echo</b>, slot 2 <b>Reverb</b>, slot 3 a <b>riser</b> (high-pass filter or noise).</li>
               <li>Click the <b>MIDI</b> button at the top left of Serato, then press <b>Start mapping</b> here.</li>
             </ol>
@@ -390,16 +398,22 @@ function render() {
   else { $("lpd").textContent = "NOT FOUND"; $("lpd").style.color = "var(--dim)"; $("lpdSub").textContent = m.error || "plug it in, it's found automatically"; }
 
   const ser = s.engine === "serato";
-  if (CFG.engine && CFG.engine !== s.engine) { location.reload(); return; }   // layout changed
+  if ((CFG.engine && CFG.engine !== s.engine) ||
+      (s.engine === "serato" && CFG.layout !== undefined && CFG.layout !== s.layout)) { location.reload(); return; }   // layout changed
+  [...$("layout").children].forEach(b => b.classList.toggle("sel", b.dataset.v === s.layout));
   $("seratoCard").classList.toggle("hidden", !ser); $("audioCard").classList.toggle("hidden", ser);
   document.querySelectorAll(".seg.engine button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.engine));
   if (ser) {
     $("audioK").textContent = "SERATO";
     $("cpu").textContent = s.running ? "DECK " + (s.deck || 1) : (s.serato_port ? "READY" : "NO LINK");
     $("cpu").style.color = s.running ? "var(--green)" : s.serato_port ? "var(--text)" : "var(--amber)";
-    $("audioSub").textContent = s.running ? ((s.active || []).join(" · ") || "nothing on") : (s.serato_port ? "press Start" : "start loopMIDI");
-    $("portName").textContent = s.serato_port || "loopMIDI not found";
-    $("portNote").textContent = s.serato_port ? "Serato needs this port turned on in Setup > MIDI" : "open loopMIDI and click + to add a port";
+    $("audioSub").textContent = s.running ? ((s.active || []).join(" · ") || "nothing on") : (s.serato_port ? "press Start" : "install the MIDI cable");
+    const cab = s.cable || {};
+    $("portName").textContent = s.serato_port ? `"${s.serato_port}" MIDI port` : "no MIDI cable yet";
+    $("portNote").textContent = cab.installing ? "installing… click Yes if Windows asks" :
+      s.serato_port ? "Serato needs this port turned on in Setup > MIDI" : "one-time install, about a minute";
+    $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
+    $("installCable").disabled = !!cab.installing;
     const st = s.setup;
     $("mapIdle").classList.toggle("hidden", !!st); $("mapOn").classList.toggle("hidden", !st);
     if (st) {
@@ -485,6 +499,8 @@ const setupAct = async (action, extra = {}) => {
   if (action === "next" && !S.setup) { await api("/api/settings", {serato_mapped: true}); }
   render();
 };
+$("installCable").onclick = () => act("/api/install_cable");
+$("layout").onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {layout: v}); };
 $("map1").onclick = () => setupAct("start", {deck: 1});
 $("map2").onclick = () => setupAct("start", {deck: 2});
 $("mapSend").onclick = () => setupAct("send");
@@ -538,7 +554,11 @@ function tPress(i, on) {
   if (on === tHeld.has(i)) return;
   on ? tHeld.add(i) : tHeld.delete(i);
   tPadEls[i].classList.toggle("on", on);
-  sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
+  // send what the real LPD8 sends in the current mode (NOTE / PROG CHNG / CC)
+  const lay = S ? S.layout : CFG.layout;
+  if (S && S.engine === "serato" && lay === "stems") { if (on) sendMidi({type: "program_change", program: CFG.padProgs[i]}); }
+  else if (S && S.engine === "serato" && lay === "stems_hold") sendMidi({type: "control_change", control: CFG.padCCs[i], value: on ? 127 : 0});
+  else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
 }
 for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
   const w = document.createElement("div");
