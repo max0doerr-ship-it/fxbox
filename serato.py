@@ -352,7 +352,7 @@ class Brain:
 
 def fx_log(text):
     import logging
-    logging.getLogger("fxbox").error("serato brain: %s", text)
+    logging.getLogger("hub").error("serato brain: %s", text)
 
 
 # ---------------------------------------------------------------------------
