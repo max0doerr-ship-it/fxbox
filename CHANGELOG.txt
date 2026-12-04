@@ -3,6 +3,13 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.5  (4 Dec 2026)  -  no spinning mouse after an update
+-----------------------------------------------------------------
+  - After an update, fxbox restarts itself in the background. Windows
+    could keep showing the "loading" spinner on the mouse while it waited
+    for a window that never comes. fxbox now tells Windows not to.
+
+
 VERSION 4.4  (4 Dec 2026)  -  NOTE = effects, CC = stems, smoother
 -------------------------------------------------------------------
   - The LPD8's buttons, simpler: NOTE = effect pads, CC = stem toggles.

@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.4"
+VERSION = "4.5"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -1499,8 +1499,15 @@ def start_new_hub(port, phone):
     import subprocess
     args = [sys.executable, os.path.join(HERE, "hub.py"), "--no-browser",
             "--port", str(port)] + (["--phone"] if phone else [])
+    kw = {}
+    if sys.platform == "win32":
+        # no "app starting" spinner on the mouse: the hub has no window of
+        # its own, so Windows would otherwise keep waiting for one
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= 0x80          # STARTF_FORCEOFFFEEDBACK
+        kw["startupinfo"] = si
     return subprocess.Popen(args, cwd=HERE, close_fds=True,
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **kw)
 
 
 def restart_after_update(port, phone):
