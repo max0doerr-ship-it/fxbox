@@ -245,7 +245,17 @@ def test_serato_panic_and_deck():
         c.pad(i, True, "lpd8")
     b.tick()
     assert len(b.state) >= 5
-    c.knob(5, 0.5)                                 # touch a deck 2 knob: effects follow
+    c.knob(5, 0.5)                                 # deck 2 knob while holding:
+    b.tick()                                       # the effects stay on deck 1
+    assert b.state and all(d == 0 for d, _ in b.state), b.state
+    for i in (0, 1, 2, 6, 7):
+        c.pad(i, False, "lpd8")
+    b.tick()
+    assert not b.state
+    c.knob(5, 0.6)                                 # nothing held: effects follow deck 2
+    b.tick()
+    for i in (0, 1, 2, 6, 7):
+        c.pad(i, True, "lpd8")
     b.tick()
     assert b.state and all(d == 1 for d, _ in b.state), b.state
     assert all(m[1] == 14 for m in out[-6:] if m[0] == "note_on")
@@ -351,6 +361,20 @@ def test_lpd8_lights():
     fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[7], value=127)
     b.tick()
     assert set(b.state) == {(0, "STEM DRUMS")}, b.state
+
+
+def test_midi_cable_and_pad_hits():
+    """fxbox's own MIDI port sends the right bytes, and a pad hit is found
+    in every LPD8 mode (used while mapping Serato)."""
+    import midicable
+    assert midicable.encode(("note_on", 13, 30, 127)) == [0x9D, 30, 127]
+    assert midicable.encode(("note_off", 14, 0, 0)) == [0x8E, 0, 0]
+    assert midicable.encode(("control_change", 13, 12, 64)) == [0xBD, 12, 64]
+    assert fx.pad_hit("note_on", note=37, velocity=90) == 1
+    assert fx.pad_hit("note_on", note=37, velocity=0) is None        # a release
+    assert fx.pad_hit("control_change", control=fx.PAD_CCS[2], value=127) == 2
+    assert fx.pad_hit("program_change", program=fx.LIT_PROGS[7]) == 7
+    assert fx.pad_hit("control_change", control=70, value=127) is None   # a knob
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

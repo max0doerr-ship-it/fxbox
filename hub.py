@@ -295,14 +295,19 @@ class Midi:
         if mode and self.hub.serato_mode and not (self.hub.setup and self.hub.setup.active):
             self.hub.set_layout({"note": "fx", "prog": "stems", "cc": "stems", "lit": "stems"}[mode])
         setup = self.hub.setup
-        if setup is not None and setup.active and kind in ("note_on", "note_off") \
-                and note in fx.PADS:
-            # mapping Serato: pad 1 sends, pad 2 next, pad 3 back
-            if kind == "note_on" and velocity > 0:
-                self.hub.setup_pad(fx.PADS.index(note))
+        if setup is not None and setup.active and \
+                fx.pad_mode(kind, note=note, control=control, program=program):
+            # mapping Serato: pad 1 sends, pad 2 next, pad 3 back (any pad mode)
+            i = fx.pad_hit(kind, note=note, velocity=velocity, control=control,
+                           value=value, program=program)
+            if i is not None:
+                self.hub.setup_pad(i)
             return
         fx.handle_midi(self.hub.controls, kind, note=note, velocity=velocity,
                        control=control, value=value, source=source, program=program)
+        brain = self.hub.brain
+        if brain is not None:
+            brain.poke()                 # act on it now, not at the next tick
 
     def _callback(self, msg):
         self.message("LPD8", msg.type, note=getattr(msg, "note", None),
@@ -507,7 +512,9 @@ class Hub:
                 self.info = "LPD8 → fxbox → \"fxbox\" MIDI port → Serato"
                 return True
             except Exception as e:
-                log.error("own MIDI port failed: %s", e)
+                if str(e) != getattr(self, "_cable_fail", None):     # don't flood the log
+                    log.error("own MIDI port failed: %s", e)
+                self._cable_fail = str(e)
         port, names, err = self.find_serato_port()
         if err:
             self.error = f"Can't read MIDI devices: {err}. Run install.bat."
@@ -525,6 +532,10 @@ class Hub:
         self.info = f"LPD8 → fxbox → {port} → Serato"
         return True
 
+    def say(self, level, text, seconds=30):
+        """A one-off message in the status area (clears itself)."""
+        self.cable_msg = {"level": level, "text": text, "until": time.time() + seconds}
+
     def install_cable(self):
         if self.cable_installing:
             return
@@ -538,7 +549,7 @@ class Hub:
             except Exception as e:
                 ok, msg = False, f"Couldn't install the MIDI cable: {e}"
             log.info("install MIDI cable: %s", msg)
-            self.cable_msg = {"level": "ok" if ok else "error", "text": msg.split("\n")[0]}
+            self.say("ok" if ok else "error", msg.split("\n")[0])
             self.cable_installing = False
             if ok and self.want_running:
                 self.start()
@@ -941,8 +952,8 @@ class Hub:
         if self.cable_installing:
             out.append({"level": "info", "text": "Installing the MIDI cable… click Yes if "
                         "Windows asks for permission (about a minute)."})
-        elif self.cable_msg:
-            out.append(self.cable_msg)
+        elif self.cable_msg and time.time() < self.cable_msg.get("until", 0):
+            out.append({"level": self.cable_msg["level"], "text": self.cable_msg["text"]})
         if self.error:
             out.append({"level": "error", "text": self.error})
         elif self.want_running and not self.running:
@@ -1236,7 +1247,11 @@ def make_handler(hub, shutdown):
                     import lpd8
                     ok, msg = lpd8.write_programs(hub.settings["midi_name"])
                     log.info("LPD8 lights: %s", msg)
-                    hub.cable_msg = {"level": "ok" if ok else "error", "text": msg}
+                    hub.say("ok" if ok else "error", msg)
+                elif p == "/api/panic":
+                    hub.controls.panic()
+                    if hub.brain is not None:
+                        hub.brain.poke()
                 elif p == "/api/setup":
                     hub.setup_action(data)
                 elif p == "/api/rescan":
@@ -1625,7 +1640,9 @@ def main():
     print(f"fxbox hub running at {url}  (close it from the hub's Quit button)")
     if a.phone:
         print(f"Virtual LPD8 on your phone: http://{fx.lan_ip()}:{a.port}/pad")
-    if hub.settings["autostart"]:
+    # Serato mode only sends MIDI (no sound card to grab), so it starts by
+    # itself and connects as soon as the MIDI cable is there
+    if hub.settings["autostart"] or hub.serato_mode:
         hub.start()
     threading.Thread(target=check_for_update, args=(hub,), daemon=True).start()
     try:

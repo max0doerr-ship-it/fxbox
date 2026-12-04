@@ -72,8 +72,11 @@ def fxbox_programs():
 
 def write_programs(name_filter="LPD8"):
     """Send fxbox's two programs to the LPD8. Returns (ok, plain message)."""
-    import mido
-    names = [n for n in mido.get_output_names() if name_filter.lower() in n.lower()]
+    try:
+        import mido
+        names = [n for n in mido.get_output_names() if name_filter.lower() in n.lower()]
+    except Exception as e:
+        return False, f"Can't read MIDI devices: {e}"
     if not names:
         return False, "LPD8 not found. Plug it in and try again."
     try:
@@ -83,5 +86,5 @@ def write_programs(name_filter="LPD8"):
                 time.sleep(0.3)           # let it save before the next one
     except Exception as e:
         return False, f"Couldn't write to the LPD8: {e}"
-    return True, ("LPD8 lights set up. Press PROGRAM + pad 2 for the stem pads (lit "
-                  "red while a stem is out), PROGRAM + pad 1 for the effect pads.")
+    return True, ("LPD8 lights set up. On the LPD8 press PROGRAM + pad 2 for the stem "
+                  "pads (red while a stem is out) and PROGRAM + pad 1 for the effect pads.")

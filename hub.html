@@ -234,10 +234,11 @@
             <button data-v="fx" title="LPD8 NOTE button">Effects</button>
             <button data-v="stems" title="LPD8 PROG CHNG button: hit = stem off/on">Stems</button>
           </div></div>
-        <div class="links tight" style="margin:-2px 0 8px"><button class="btn" id="lights">Set up LPD8 lights</button></div>
-        <div class="note" style="margin:-4px 0 10px"><b>Lit stem pads:</b> press Set up LPD8 lights once, then <b>PROGRAM + pad 2</b> on the LPD8 for the stem pads (a pad stays red while its stem is out) and <b>PROGRAM + pad 1</b> for the effect pads. Or use the LPD8's own buttons: <b>NOTE</b> = effects, <b>PROG CHNG</b> or <b>CC</b> = stems (hit = out, hit again = back). Top row = deck 1, bottom row = deck 2.</div>
+        <div class="note" style="margin:-4px 0 12px">The LPD8's own <b>NOTE</b> button = effects, <b>PROG CHNG</b> or <b>CC</b> = stems (hit = out, hit again = back). Top row = deck 1, bottom row = deck 2.</div>
         <div class="row"><label>To Serato via</label><div><b id="portName">—</b><div class="note" id="portNote"></div>
           <button class="btn go hidden" id="installCable" style="margin-top:8px">Install MIDI cable</button></div></div>
+        <div class="row"><label>Pad lights</label><div><button class="btn" id="lights">Set up LPD8 lights</button>
+          <div class="note">Once. Then <b>PROGRAM + pad 2</b> on the LPD8 = stem pads, red while a stem is out. <b>PROGRAM + pad 1</b> = effect pads.</div></div></div>
         <div id="mapIdle">
           <div class="steps">
             <div class="n">ONCE, BEFORE THE FIRST GIG</div>
@@ -260,7 +261,7 @@
         </div>
         <div class="row" style="margin-top:12px"><label>Sync nudge</label>
           <div><input type="range" class="nudge" id="nudge2" min="-80" max="80" step="5"></div></div>
-        <label class="check"><input type="checkbox" id="autostart2"> Start as soon as fxbox opens</label>
+        <div class="note">fxbox connects to Serato by itself when it opens.</div>
       </section>
       <section class="card" id="audioCard">
         <h2>Audio setup</h2>
@@ -421,7 +422,6 @@ function render() {
       $("mapWhere").textContent = st.where;
       $("mapNext").textContent = st.n === st.of ? "Finish" : "Next (pad 2)";
     }
-    $("autostart2").checked = !!s.settings.autostart;
     if (!(Date.now() - nudgeBusy < 800)) $("nudge2").value = s.settings.sync_nudge || 0;
   } else {
     $("audioK").textContent = "AUDIO"; $("cpu").style.color = "";
@@ -478,7 +478,7 @@ async function poll() {
     const s = await api("/api/status");
     if (s.starting) { location.reload(); return; }
     const first = !S; S = s;
-    if (first) { await loadDevices(); }
+    if (first && s.engine !== "serato") { await loadDevices(); }   // Serato mode needs no sound card list
     render();
   } catch (e) {
     $("dot").className = "dot err"; $("stateText").textContent = "fxbox isn't running";
@@ -508,7 +508,6 @@ $("mapSend").onclick = () => setupAct("send");
 $("mapNext").onclick = () => setupAct("next");
 $("mapBack").onclick = () => setupAct("back");
 $("mapDone").onclick = async () => { await setupAct("stop"); await api("/api/settings", {serato_mapped: true}); };
-$("autostart2").onchange = e => act("/api/settings", {autostart: e.target.checked});
 $("nudge2").onchange = e => { nudgeBusy = Date.now(); act("/api/settings", {sync_nudge: +e.target.value}); };
 $("nudge2").ondblclick = e => { e.target.value = 0; act("/api/settings", {sync_nudge: 0}); };
 $("source").onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {source: v}); };
@@ -548,7 +547,9 @@ const tPadEls = [], tKnobEls = [], tHeld = new Set(), tBusy = {};
 // PANIC: the same two notes the LPD8 sends when you hit pads 4 and 8 together
 const tp = $("tpanic");
 tp.addEventListener("pointerdown", e => { e.preventDefault(); tp.setPointerCapture?.(e.pointerId);
-  tp.classList.add("on"); tPress(3, true); tPress(7, true); });
+  tp.classList.add("on");
+  if (S && S.engine === "serato" && S.layout === "stems") api("/api/panic", {});   // stem pads can't be held
+  else { tPress(3, true); tPress(7, true); } });
 for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
   tp.addEventListener(ev, () => { tp.classList.remove("on"); tPress(3, false); tPress(7, false); });
 function tPress(i, on) {

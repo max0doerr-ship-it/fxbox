@@ -38,6 +38,15 @@ def _dll():
     return None, f"loopMIDI's driver isn't installed ({last})"
 
 
+STATUS = {"note_on": 0x90, "note_off": 0x80, "control_change": 0xB0}
+
+
+def encode(m):
+    """(type, channel, number, value) -> the 3 raw MIDI bytes."""
+    t, ch, num, val = m
+    return [STATUS[t] | (ch & 15), num & 127, val & 127]
+
+
 def available():
     return _dll()[0] is not None
 
@@ -68,9 +77,7 @@ class Cable:
 
     def send_raw(self, m):
         """m = (type, channel, number, value) as serato.py makes them."""
-        t, ch, num, val = m
-        status = {"note_on": 0x90, "note_off": 0x80, "control_change": 0xB0}[t] | (ch & 15)
-        data = (ctypes.c_ubyte * 3)(status, num & 127, val & 127)
+        data = (ctypes.c_ubyte * 3)(*encode(m))
         if not self._send(self.port, data, 3):
             raise OSError(f"sending to {self.name} failed (error {ctypes.GetLastError()})")
 

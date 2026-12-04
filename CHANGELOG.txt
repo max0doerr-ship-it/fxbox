@@ -32,7 +32,19 @@ Press Stop, then Update in fxbox.
     loopback also works.
   - Mapping helper: 18 steps per deck now (stem levels added). Remap
     once after updating.
-  - 2 more self-tests (17 in all).
+  - Checked over and polished:
+      - Pads reach Serato in about 1 ms (fxbox acts the moment a pad or
+        knob moves instead of checking every few ms), and it uses almost
+        no CPU while nothing is happening.
+      - Opens faster: the sound libraries only load in fxbox (demo) mode.
+      - Serato mode connects by itself when fxbox opens.
+      - Turning the other deck's knob while holding an effect no longer
+        moves the effect to that deck mid-hold.
+      - Mapping Serato works whichever pad mode the LPD8 is in, and knob
+        steps leave the stem levels at full.
+      - The hub's PANIC button works on the stem pads too.
+      - Clearer, shorter Serato setup card. Messages clear by themselves.
+  - 4 more self-tests (19 in all).
 
 
 VERSION 4.0  (4 Dec 2026)  -  the LPD8 drives Serato, no interface

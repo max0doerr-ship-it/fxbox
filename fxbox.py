@@ -37,7 +37,31 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
-from scipy.signal import butter, lfilter, sosfilt
+
+
+# scipy is only needed for fxbox's own sound (not for Serato mode) and takes
+# a long time to load the first time after a reboot, so it loads on first use.
+_signal = None
+
+
+def _sig():
+    global _signal
+    if _signal is None:
+        import scipy.signal
+        _signal = scipy.signal
+    return _signal
+
+
+def butter(*a, **k):
+    return _sig().butter(*a, **k)
+
+
+def lfilter(*a, **k):
+    return _sig().lfilter(*a, **k)
+
+
+def sosfilt(*a, **k):
+    return _sig().sosfilt(*a, **k)
 
 # --------------------------------------------------------------------------
 # Settings you will probably want to change
@@ -1354,6 +1378,24 @@ def pad_mode(kind, note=None, control=None, program=None):
             (kind == "control_change" and control in LIT_CCS) or \
             (kind == "program_change" and program in LIT_PROGS):
         return "lit"
+    return None
+
+
+def pad_hit(kind, note=None, velocity=0, control=None, value=0, program=None):
+    """Which pad (0-7) was hit, whatever mode the LPD8 is in. None if the
+    message wasn't a pad being pressed. Used while mapping Serato."""
+    if kind == "note_on" and velocity > 0:
+        for nums in (PADS, LIT_NOTES):
+            if note in nums:
+                return nums.index(note)
+    if kind == "control_change" and value > 0:
+        for nums in (PAD_CCS, LIT_CCS):
+            if control in nums:
+                return nums.index(control)
+    if kind == "program_change":
+        for nums in (PAD_PROGS, LIT_PROGS):
+            if program in nums:
+                return nums.index(program)
     return None
 
 

@@ -14,8 +14,8 @@ What fxbox sends (set up once in Serato with MIDI Assign, see the hub):
     notes 10-14  loop roll 1/16, 1/8, 1/4, 1/2, 1 beat (held)
     note  20     censor (held)
     notes 30-33  stems vocals, melody, bass, drums (toggles)
-    CC 0-2       FX slot 1-3 depth
-    CC 7         K7, free for anything you like
+    CC 2         FX slot 3 depth (BUILD's rise)
+    CC 10-13     stem levels vocals, melody, bass, drums
 """
 
 import collections
@@ -40,9 +40,9 @@ BUILD_LEN = 32          # BUILD: 8 bars, the usual house build
 
 STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"]
 
-# The STEMS layout (picked in the hub instead of the FX pads): top row = deck 1
+# The stem pads (LPD8's PROG CHNG / CC buttons, or program 2): top row = deck 1
 # (left), bottom row = deck 2 (right), vocals / melody / bass / drums left to
-# right. Each press switches that stem off, the next press brings it back.
+# right. Each hit takes that stem out, the next hit brings it back.
 STEM_PADS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS",
              "L VOCALS", "L MELODY", "L BASS", "L DRUMS"]
 
@@ -51,6 +51,8 @@ def stem_pad(name):
     """'L BASS' -> (deck 0, 'STEM BASS')"""
     side, stem = name.split(" ", 1)
     return (0 if side == "L" else 1), "STEM " + stem
+
+
 ROLL_LENS = [1/16, 1/8, 1/4, 1/2, 1.0]
 BUILD_LENS = fx.BUILD_LENS                  # 2, 4, 8 or 16 bars
 CHANNELS = [13, 14]                         # 0-based: MIDI channels 14 and 15
@@ -218,6 +220,7 @@ class Brain:
         self.bpm, self.beat = clock.manual_bpm, 0.0
         self.lock = threading.Lock()
         self.stop = threading.Event()
+        self.wake = threading.Event()    # poke(): a pad or knob moved, act now
 
     # ---- sending --------------------------------------------------------------
     def _emit(self, deck, key, on=True, value=None):
@@ -318,15 +321,15 @@ class Brain:
             k = self.c.knobs
             # the effect pads work on the deck you last touched (a stem knob
             # or stem pad), deck 1 to start with
-            for i in range(8):
-                if k[i] != self.knob_last[i]:
-                    self.deck = i // 4
-            if flips:
-                f = flips[-1]
-                self.deck = stem_pad(STEM_PADS[f[0] if isinstance(f, tuple) else f])[0]
-            held_stems = [n for n in self.c.snapshot() if n in STEM_PADS]
-            if held_stems:
-                self.deck = stem_pad(held_stems[-1])[0]
+            # ... but never while an effect pad is held, so turning the other
+            # deck's knob mid-echo doesn't move the echo across
+            if not any(n in PADS for n in self.c.snapshot()):
+                for i in range(8):
+                    if k[i] != self.knob_last[i]:
+                        self.deck = i // 4
+                if flips:
+                    f = flips[-1]
+                    self.deck = stem_pad(STEM_PADS[f[0] if isinstance(f, tuple) else f])[0]
             deck = self.deck
             if self.layout == "stems":
                 on, ccs = self.want_stems(flips)
@@ -365,9 +368,21 @@ class Brain:
                     pass
             self.state.clear()
 
-    def run(self, period=0.002):
+    def poke(self):
+        """A pad or knob changed: tick straight away instead of waiting."""
+        self.wake.set()
+
+    def busy(self):
+        """Something is timed (BUILD's roll, ECHO OUT waiting for the beat)."""
+        return bool(self.started)
+
+    def run(self):
+        """Ticks the moment a pad or knob changes (poke), and every 2 ms while
+        BUILD or ECHO OUT run. Otherwise it sleeps, so it costs almost no CPU."""
         def loop():
             while not self.stop.is_set():
+                self.wake.wait(0.002 if self.busy() else 0.05)
+                self.wake.clear()
                 try:
                     self.tick()
                 except Exception:
@@ -376,7 +391,6 @@ class Brain:
                         import traceback
                         fx_log(traceback.format_exc())
                     self.stop.wait(0.05)
-                time.sleep(period)
         threading.Thread(target=loop, daemon=True, name="serato-brain").start()
         return self
 
@@ -444,7 +458,7 @@ class Setup:
     def fire(self):
         key = SETUP_KEYS[self.i]
         if TARGETS[key][0] == "knob":
-            for v in (60, 64, 68):            # a little movement, like turning a knob
+            for v in (120, 124, 127):         # a little movement, ending at full
                 self.send(("control_change", CHANNELS[self.deck], TARGETS[key][1], v))
         else:
             for m in message_for(self.deck, key, True):
