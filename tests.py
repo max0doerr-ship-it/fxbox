@@ -2,9 +2,10 @@
 """
 fxbox self-test. Runs without a sound card, MIDI or Serato.
 
-    python tests.py
+    python tests.py          the quick tests (a few seconds, what Update runs)
+    python tests.py --full   everything, including rendering the demo sound
 
-The Update button runs this on the new version before switching to it. If a
+The Update button runs the quick tests on the new version before switching to it. If a
 test fails, the update is undone and fxbox stays on the version that worked.
 Exit code 0 = all passed.
 """
@@ -418,19 +419,23 @@ def test_midi_cable_and_pad_hits():
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
+# the slow ones: they render seconds of audio through the demo engine
+SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}
 
 
 def main():
     failed = 0
     t0 = time.time()
-    for t in TESTS:
+    tests = TESTS if "--full" in sys.argv else [t for t in TESTS if t.__name__ not in SLOW]
+    print(f"running {len(tests)} tests", flush=True)
+    for t in tests:
         try:
             t()
-            print(f"  ok    {t.__name__}")
+            print(f"  ok    {t.__name__}", flush=True)
         except Exception:
             failed += 1
-            print(f"  FAIL  {t.__name__}\n{traceback.format_exc()}")
-    print(f"{len(TESTS) - failed}/{len(TESTS)} passed in {time.time() - t0:.1f} s")
+            print(f"  FAIL  {t.__name__}\n{traceback.format_exc()}", flush=True)
+    print(f"{len(tests) - failed}/{len(tests)} passed in {time.time() - t0:.1f} s")
     return 1 if failed else 0
 
 

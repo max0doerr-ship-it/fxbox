@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.1"
+VERSION = "4.2"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -380,6 +380,7 @@ class Hub:
         self.audio_errors = 0
         self.update_available = None     # commit message of a newer version on GitHub
         self.update_failed = read_update_note()
+        self.upd = None                  # Update button progress, for the hub page
         self.started_at = None
         self.sync_ms = 0
         self.detector = None
@@ -533,6 +534,28 @@ class Hub:
             return False
         self.info = f"LPD8 → fxbox → {port} → Serato"
         return True
+
+    def run_update(self, shutdown):
+        """The Update button: download, check, restart, in the background so
+        the page can show each step."""
+        def progress(step, text, frac=None):
+            self.upd = {"step": step, "text": text, "frac": frac, "from": VERSION}
+
+        def run():
+            try:
+                msg, restart = do_update(progress)
+            except Exception as e:
+                log.error("update: %s", traceback.format_exc())
+                msg, restart = f"Couldn't update: {e}", False
+            if restart:
+                self.update_available = None
+                progress("restart", "Restarting fxbox on the new version")
+                shutdown(True)
+            else:
+                self.upd = {"step": "error" if msg.startswith("Couldn't") else "uptodate",
+                            "text": msg, "frac": None, "from": VERSION}
+        progress("download", "Getting ready")
+        threading.Thread(target=run, daemon=True, name="update").start()
 
     def _from_serato(self, data):
         """Serato lit or unlit a mapped button on fxbox's port."""
@@ -882,6 +905,7 @@ class Hub:
             "engine": self.settings.get("engine"),
             "layout": self.settings.get("layout", "fx"),
             "setup": self.setup.status() if self.setup else None,
+            "update": self.upd,
             "serato_port": self.serato_seen,
             "cable": {"driver": self.cable_driver, "installing": self.cable_installing},
             "panic_at": self.controls.panic_at, "panic_text": fx.PANIC_TEXT,
@@ -1106,14 +1130,17 @@ def static_file(p):
 
 
 SPLASH = """<!doctype html><html><head><meta charset="utf-8"><title>fxbox</title>
-<link rel="icon" href="/favicon.ico"><style>html,body{margin:0;height:100%;background:#0e0f12;color:#eceef2;
+<link rel="icon" href="/favicon.ico"><style>html,body{margin:0;height:100%;background:#0c0d10;color:#eef0f3;
 font:15px 'Segoe UI',system-ui,sans-serif}body{display:flex;align-items:center;justify-content:center}
-.c{text-align:center}.l{font-weight:800;letter-spacing:.14em;font-size:22px;margin:14px 0 6px}.l span{color:#ff3d5a}
-.d{color:#8b919c}.b{width:160px;height:3px;background:#25282e;border-radius:3px;margin:18px auto 0;overflow:hidden}
-.b i{display:block;height:100%;width:40%;background:#ff3d5a;border-radius:3px;animation:m 1.1s ease-in-out infinite}
-@keyframes m{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}</style></head>
-<body><div class="c"><img src="/icon.png" width="64" height="64" alt=""><div class="l">FX<span>BOX</span></div>
-<div class="d">Starting&hellip;</div><div class="b"><i></i></div></div><script>
+.c{text-align:center}.l{font-weight:800;letter-spacing:.14em;font-size:22px;margin:18px 0 6px}.l span{color:#ff3d5a}
+.d{color:#8d939e}.p{display:grid;grid-template-columns:repeat(4,34px);gap:8px;justify-content:center}
+.p i{height:26px;border-radius:7px;background:#1d2025;border:1px solid #2f333b;animation:g 1.6s ease-in-out infinite}
+@keyframes g{0%,100%{background:#1d2025;box-shadow:none}12%{background:var(--c);box-shadow:0 0 16px var(--c)}35%{background:#1d2025;box-shadow:none}}
+</style></head><body><div class="c"><div class="p" id="p"></div><div class="l">FX<span>BOX</span></div>
+<div class="d" id="d">Starting&hellip;</div></div><script>
+var C=['#2f7bff','#19c98a','#ff9a1f','#b04dff'],O=[0,1,2,3,7,6,5,4],p=document.getElementById('p');
+for(var i=0;i<8;i++){var e=document.createElement('i');e.style.setProperty('--c',C[i%4]);e.style.animationDelay=(O[i]*0.2)+'s';p.appendChild(e)}
+try{if(sessionStorage.getItem('fxbox.upd'))document.getElementById('d').textContent='Restarting on the new version\u2026'}catch(e){}
 setInterval(async()=>{try{const r=await fetch('/api/status',{cache:'no-store'});const j=await r.json();
 if(!j.starting)location.reload()}catch(e){}},400)</script></body></html>"""
 
@@ -1291,13 +1318,11 @@ def make_handler(hub, shutdown):
                                          "Couldn't update: press Stop first – updating restarts "
                                          "fxbox, which would cut the music"})
                         return
-                    msg, restart = do_update()
-                    if restart:
-                        hub.update_available = None
-                    self._send(200, {"message": msg, "restart": restart,
-                                     "ok": not msg.startswith("Couldn't")})
-                    if restart:     # restart the hub on the new code
-                        threading.Thread(target=shutdown, args=(True,), daemon=True).start()
+                    if hub.upd and hub.upd["step"] in ("download", "check", "restart"):
+                        self._send(200, {"ok": True, "started": True, "update": hub.upd})
+                        return
+                    hub.run_update(shutdown)
+                    self._send(200, {"ok": True, "started": True, "update": hub.upd})
                     return
                 else:
                     self._send(404, {"error": "not found"})
@@ -1342,9 +1367,11 @@ def check_for_update(hub):
         log.info("update check failed: %s", e)
 
 
-def do_update():
+def do_update(progress=lambda step, text, frac=None: None):
     """git pull --ff-only, then pip install if requirements.txt changed.
-    Returns (message, restart_needed). settings.json is never in git."""
+    Returns (message, restart_needed). settings.json is never in git.
+    progress(step, text, fraction) tells the hub page how far it got."""
+    progress("download", "Downloading the update from GitHub")
     if not os.path.isdir(os.path.join(HERE, ".git")):
         return "Couldn't update: this fxbox folder isn't linked to GitHub", False
     try:
@@ -1371,10 +1398,12 @@ def do_update():
         return "Up to date", False
     _, changed = git("diff", "--name-only", old, new)
     if "requirements.txt" in changed.split():
+        progress("download", "Installing what the new version needs")
         if not install_requirements("listed in the updated requirements.txt"):
             log.error("pip install after update failed")
     # test the new version before switching to it; undo the update if it fails
-    ok, out = self_test()
+    progress("check", "Checking the new version works", 0.0)
+    ok, out = self_test(lambda f: progress("check", "Checking the new version works", f))
     if not ok:
         log.error("update self-test failed, going back to %s:\n%s", old, out[-3000:])
         git("reset", "--hard", old)
@@ -1390,20 +1419,34 @@ ROLLBACK_PATH = os.path.join(HERE, "update_rollback.txt")
 NOTE_PATH = os.path.join(HERE, "update_note.txt")
 
 
-def self_test():
-    """Run tests.py (no sound card needed) with the code now in the folder."""
+def self_test(on_progress=lambda frac: None):
+    """Run tests.py's quick tests (no sound card needed) with the code now in
+    the folder. on_progress(0..1) as each test passes."""
     import subprocess
     exe = sys.executable
     if exe.lower().endswith("pythonw.exe"):
         alt = exe[:-len("pythonw.exe")] + "python.exe"
         exe = alt if os.path.isfile(alt) else exe
     try:
-        r = subprocess.run([exe, os.path.join(HERE, "tests.py")], cwd=HERE, timeout=240,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        out = r.stdout.decode(errors="replace")
-        log.info("self-test (exit %s): %s", r.returncode, out[-600:])
-        return r.returncode == 0, out
+        p = subprocess.Popen([exe, "-u", os.path.join(HERE, "tests.py")], cwd=HERE,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        timer = threading.Timer(240, p.kill)
+        timer.start()
+        lines, total, done = [], 0, 0
+        for raw in p.stdout:
+            line = raw.decode(errors="replace")
+            lines.append(line)
+            if line.startswith("running ") and line.split()[1].isdigit():
+                total = int(line.split()[1])
+            elif line.startswith(("  ok", "  FAIL")) and total:
+                done += 1
+                on_progress(min(1.0, done / total))
+        code = p.wait()
+        timer.cancel()
+        out = "".join(lines)
+        log.info("self-test (exit %s): %s", code, out[-600:])
+        return code == 0, out
     except Exception as e:
         return False, str(e)
 
@@ -1652,7 +1695,7 @@ def main():
     restart = []
 
     def shutdown(and_restart=False):
-        time.sleep(0.2)
+        time.sleep(0.8 if and_restart else 0.2)    # let the page see "Restarting"
         if and_restart:
             restart.append(True)
         hub.stop()

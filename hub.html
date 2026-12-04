@@ -191,6 +191,34 @@
   hr.sep { border: 0; border-top: 1px solid var(--edge); margin: 14px 0; }
   pre.text { white-space: pre-wrap; font: 12px/1.55 var(--mono); color: #c9ccd3; max-height: 360px; overflow: auto; margin: 0; }
 
+  /* ---- update / start-up screen ---- */
+  .ov { position: fixed; inset: 0; z-index: 20; background: rgba(8,9,11,.92); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .ovbox { width: 100%; max-width: 400px; text-align: center; }
+  .pads8 { display: grid; grid-template-columns: repeat(4, 40px); gap: 9px; justify-content: center; margin-bottom: 22px; }
+  .pads8 i { height: 30px; border-radius: 8px; background: var(--field); border: 1px solid var(--edge2); animation: glow 1.6s ease-in-out infinite; }
+  .ov.still .pads8 i { animation: none; background: var(--c); box-shadow: 0 0 14px var(--c); }
+  .ov.bad .pads8 i { animation: none; background: var(--field); }
+  .ov.bad .pads8 i:nth-child(4n+1) { background: var(--red); box-shadow: 0 0 14px var(--red); }
+  @keyframes glow { 0%, 100% { background: var(--field); box-shadow: none; }
+    12% { background: var(--c); box-shadow: 0 0 18px var(--c); } 35% { background: var(--field); box-shadow: none; } }
+  .ovt { font-size: 20px; font-weight: 800; letter-spacing: .02em; }
+  .ovsteps { list-style: none; margin: 18px auto 0; padding: 0; display: grid; gap: 8px; text-align: left; max-width: 280px; }
+  .ovsteps li { display: flex; align-items: center; gap: 10px; color: var(--faint); font-weight: 600; }
+  .ovsteps li::before { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--edge2); flex-shrink: 0; box-sizing: border-box; }
+  .ovsteps li.now { color: var(--text); }
+  .ovsteps li.now::before { border-color: var(--amber); border-right-color: transparent; animation: spin .8s linear infinite; }
+  .ovsteps li.done { color: var(--dim); }
+  .ovsteps li.done::before { content: "✓"; border: 0; background: rgba(61,220,132,.18); color: var(--green); font-size: 11px; font-weight: 800;
+    display: grid; place-items: center; }
+  .ovsteps li span { margin-left: auto; font-family: var(--mono); font-size: 12px; color: var(--amber); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .ovbar { height: 4px; background: var(--edge); border-radius: 3px; margin: 20px auto 0; max-width: 280px; overflow: hidden; }
+  .ovbar b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--vocals), var(--melody), var(--bass), var(--drums));
+    border-radius: 3px; transition: width .4s ease; }
+  .ovmsg { color: var(--dim); font-size: 13px; margin-top: 16px; min-height: 18px; }
+  .ov.bad .ovmsg { color: #ffb3bf; }
+
   @media (max-width: 920px) {
     .grid { grid-template-columns: minmax(0, 1fr); }
     .lpd { grid-template-columns: minmax(0, 1fr); }
@@ -209,6 +237,20 @@
 </head>
 <body>
 <div class="flash" id="flash">PANIC · ALL EFFECTS OFF</div>
+<div class="ov hidden" id="ov" role="dialog" aria-live="polite">
+  <div class="ovbox">
+    <div class="pads8" id="ovPads"></div>
+    <div class="ovt" id="ovTitle">Updating fxbox</div>
+    <ol class="ovsteps" id="ovSteps">
+      <li data-s="download">Downloading</li>
+      <li data-s="check">Checking it works<span id="ovPct"></span></li>
+      <li data-s="restart">Restarting</li>
+    </ol>
+    <div class="ovbar"><b id="ovBar"></b></div>
+    <div class="ovmsg" id="ovMsg"></div>
+    <button class="btn hidden" id="ovClose" style="margin-top:14px">Close</button>
+  </div>
+</div>
 <div class="wrap">
   <header>
     <div class="brand">
@@ -442,7 +484,7 @@ function check(id, ok, text, todo = !ok) {
 
 function render() {
   const s = S, ser = s.engine === "serato";
-  if (CFG.engine && CFG.engine !== s.engine) { location.reload(); return; }   // the pads and knobs changed
+  if (CFG.engine && CFG.engine !== s.engine && !recalled()) { location.reload(); return; }   // the pads and knobs changed
   $("ver").textContent = "v" + s.version;
   $("dot").className = "dot " + (s.running ? "on" : s.error ? "err" : "");
   $("stateText").textContent = s.running ? (ser ? "Driving Serato" : "Effects running") : s.error ? "Stopped (see below)" : "Stopped";
@@ -539,7 +581,9 @@ async function poll() {
     const first = !S; S = s;
     if (first && s.engine !== "serato") await loadDevices();   // Serato mode needs no sound card list
     render();
+    updateFromStatus(s);
   } catch (e) {
+    if (updateLost()) { setTimeout(poll, 400); return; }
     $("dot").className = "dot err"; $("stateText").textContent = "fxbox isn't running";
     showStatus([{level: "error", text: "fxbox isn't running – start it from the fxbox icon"}]);
   }
@@ -670,26 +714,75 @@ async function showText(title, path) {
 }
 $("showLog").onclick = () => showText("CHANGELOG", "/api/changelog");
 $("showErr").onclick = () => showText("ERROR LOG", "/api/log");
-// Update: git pull on the hub, then it restarts and this window reloads
+// ---- Update: download, check, restart, with an animated screen ------------
+const STEP_ORDER = ["download", "check", "restart"];
+let upd = null;                 // what the screen shows: {step, text, frac, from}
+let updLocal = false, updDoneAt = 0;
+(() => {                        // the 8 pads light up one after another, in stem colours
+  const cols = ["var(--vocals)", "var(--melody)", "var(--bass)", "var(--drums)"], order = [0, 1, 2, 3, 7, 6, 5, 4];
+  for (let i = 0; i < 8; i++) { const e = document.createElement("i");
+    e.style.setProperty("--c", cols[i % 4]); e.style.animationDelay = order[i] * 0.2 + "s"; $("ovPads").appendChild(e); }
+})();
+const remember = v => { try { v ? sessionStorage.setItem("fxbox.upd", v) : sessionStorage.removeItem("fxbox.upd"); } catch (e) {} };
+const recalled = () => { try { return sessionStorage.getItem("fxbox.upd"); } catch (e) { return null; } };
+function showUpdate(u) {
+  upd = u;
+  const ov = $("ov");
+  ov.classList.toggle("hidden", !u);
+  if (!u) return;
+  const bad = u.step === "error", fin = u.step === "done" || u.step === "uptodate";
+  ov.classList.toggle("bad", bad); ov.classList.toggle("still", fin);
+  $("ovTitle").textContent = bad ? "Update didn't work" : u.step === "done" ? "Updated" :
+    u.step === "uptodate" ? "Already up to date" : u.step === "restart" ? "Restarting fxbox" : "Updating fxbox";
+  const at = STEP_ORDER.indexOf(u.step);
+  [...$("ovSteps").children].forEach((li, j) => {
+    li.classList.toggle("done", fin || (at >= 0 && j < at));
+    li.classList.toggle("now", !fin && !bad && j === at);
+  });
+  $("ovSteps").classList.toggle("hidden", u.step === "uptodate" || bad);
+  $("ovPct").textContent = u.step === "check" && u.frac != null ? Math.round(u.frac * 100) + "%" : "";
+  const pct = fin ? 100 : u.step === "download" ? 15 : u.step === "check" ? 30 + 60 * (u.frac || 0) : u.step === "restart" ? 95 : 0;
+  $("ovBar").style.width = pct + "%";
+  $("ovBar").parentElement.classList.toggle("hidden", bad);
+  $("ovMsg").textContent = bad ? u.text : u.step === "done" ? u.text :
+    u.step === "uptodate" ? "You already have the newest fxbox." : u.text || "";
+  $("ovClose").classList.toggle("hidden", !bad);
+}
+function updateFromStatus(s) {   // called on every status poll
+  const u = s.update;
+  if (recalled() && !u) {         // back after the restart
+    const from = recalled(); remember(null);
+    updDoneAt = Date.now();
+    showUpdate({step: "done", text: from === s.version ? `Still on v${s.version}` : `Now on v${s.version}. See Changelog for what's new.`});
+    setTimeout(() => { if (upd && upd.step === "done") showUpdate(null); }, 3000);
+    return;
+  }
+  if (u && (updLocal || ["download", "check", "restart"].includes(u.step))) {
+    if (u.step === "restart") remember(u.from || s.version);
+    showUpdate(u);
+    if (u.step === "uptodate" && updLocal) { updLocal = false; setTimeout(() => showUpdate(null), 2500); }
+    if (u.step === "error") updLocal = false;
+  }
+}
+function updateLost() {          // the hub stopped answering: it's restarting
+  if (upd && ["check", "restart"].includes(upd.step)) {
+    remember(upd.from || (S && S.version) || "?");
+    showUpdate({...upd, step: "restart", text: "Restarting fxbox on the new version"});
+    return true;
+  }
+  return !!recalled();
+}
 $("update").onclick = async () => {
-  const b = $("update"); b.disabled = true; b.textContent = "Updating…";
-  updMsg = {level: "info", text: "Getting the update and testing it before switching (about 15 seconds)…"};
   try {
     const r = await api("/api/update", {});
-    updMsg = {level: r.ok ? (r.restart ? "info" : "ok") : "error",
-              text: r.restart ? r.message + " – restarting fxbox…" : r.message};
-    if (r.restart) {
-      await new Promise(res => setTimeout(res, 1500));
-      for (let i = 0; i < 120; i++) {      // wait for the new hub, then reload
-        try { await api("/api/status"); location.reload(); return; } catch (e) {}
-        await new Promise(res => setTimeout(res, 1000));
-      }
-    }
+    if (r.started) { updLocal = true; showUpdate(r.update || {step: "download", text: "Getting ready"}); }
+    else updMsg = {level: "error", text: r.message};
   } catch (e) {
     updMsg = {level: "error", text: "Couldn't update: the hub didn't answer"};
   }
-  b.disabled = false; b.textContent = "Update";
 };
+$("ovClose").onclick = () => showUpdate(null);
+if (recalled()) showUpdate({step: "restart", text: "Restarting fxbox on the new version"});
 $("quit").onclick = async () => {
   await fetch("/api/quit", {method: "POST", body: "{}"}).catch(() => {});
   document.body.innerHTML = '<div class="wrap"><h2>fxbox is closed.</h2><p style="color:#8a8f99">Start it again from the fxbox icon on your desktop.</p></div>';

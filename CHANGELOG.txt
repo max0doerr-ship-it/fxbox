@@ -3,6 +3,23 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.2  (4 Dec 2026)  -  faster updates, animated update screen
+--------------------------------------------------------------------
+Press Stop, then Update in fxbox. (This one update still looks the old
+way, because the old version does it. From the next one on you get the
+new screen.)
+
+  - Updating is much quicker. The check fxbox runs before switching to a
+    new version now skips the long demo-sound tests, which took over a
+    minute on the laptop while Serato was open. fxbox itself starts in
+    about half a second.
+  - Pressing Update shows an animated screen with the steps:
+    Downloading, Checking it works (with a percentage), Restarting, then
+    "Updated" with the new version number. If something goes wrong it
+    says what, in plain words.
+  - The start-up screen has the same animated pads.
+
+
 VERSION 4.1  (4 Dec 2026)  -  stem pads, mode buttons, own MIDI cable
 ---------------------------------------------------------------------
 Press Stop, then Update in fxbox.
