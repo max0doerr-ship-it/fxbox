@@ -429,18 +429,42 @@ def test_lpd8_lights():
         assert len(data) == 171 and all(0 <= b <= 127 for b in data)
     c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     b = se.Brain(c, [].append, se.Clock(), layout="stems")
-    assert fx.pad_mode("note_on", note=lpd8.P2_NOTES[2]) == "lit"
-    fx.handle_midi(c, "note_on", note=lpd8.P2_NOTES[2], velocity=100)   # R BASS lit
+    # program 2: NOTE shows effects, CC shows stems (the display follows)
+    assert fx.pad_mode("note_on", note=lpd8.P2_NOTES[2]) == "note"
+    assert fx.pad_mode("control_change", control=lpd8.P2_CCS[2]) == "cc"
+    fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[2], value=127)   # R BASS lit
     b.tick()
     assert set(b.state) == {(1, "STEM BASS")}, b.state
     c.panic()                                      # fxbox brings it back, pad still lit
     b.tick()
-    fx.handle_midi(c, "note_off", note=lpd8.P2_NOTES[2])                # hit: light off
+    fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[2], value=0)     # hit: light off
     b.tick()
     assert not b.state                             # stays in, light and stem agree
     fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[7], value=127)
     b.tick()
     assert set(b.state) == {(0, "STEM DRUMS")}, b.state
+    # NOTE on program 2: an effect stays on while its pad is lit
+    e = fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[0], velocity=100)
+    assert e.pad_names[0] in e.held, e.held
+    fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[0])
+    assert not e.held
+
+
+def test_vertical_mode():
+    """LPD8 turned with the pads at the top: pads 1-4 (left column) are
+    deck 1's stems, K5-K8 (left) are deck 1's knobs."""
+    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    b = se.Brain(c, [].append, se.Clock(), layout="stems")
+    fx.VERTICAL = True
+    try:
+        fx.handle_midi(c, "control_change", control=fx.PAD_CCS[0], value=127)
+        b.tick()
+        assert set(b.state) == {(0, "STEM VOCALS")}, b.state
+        fx.handle_midi(c, "control_change", control=fx.KNOBS[4], value=0)
+        assert c.knobs[0] == 0, c.knobs
+    finally:
+        fx.VERTICAL = False
 
 
 def test_midi_cable_and_pad_hits():

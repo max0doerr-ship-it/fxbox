@@ -3,8 +3,15 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
-VERSION 4.6  (4 Dec 2026)  -  steadier stem sync with Serato
--------------------------------------------------------------
+VERSION 4.6  (4 Dec 2026)  -  pads-at-top mode, NOTE/CC display fix
+---------------------------------------------------------------------
+  - New "Pads at top" button on the LPD8 card. Turn the LPD8 a quarter
+    turn clockwise so the pads are at the top: the left column (pads
+    1-4) is deck 1, the right column (pads 5-8) is deck 2, and the knobs
+    below follow the same sides. The on-screen LPD8 turns to match.
+  - On the lit-pads program (PROGRAM + pad 2), NOTE now switches the
+    screen to effects. Before, every pad there showed stems. In NOTE an
+    effect stays on while its pad is lit; hit it again to stop it.
   - fxbox was flipping its idea of what Serato's stem lights mean on
     every press. Now it learns once, and if Serato's lights keep
     disagreeing with fxbox's own presses, it stops following them

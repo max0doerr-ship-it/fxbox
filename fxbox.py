@@ -1368,15 +1368,13 @@ class BeatDetector:
 def pad_mode(kind, note=None, control=None, program=None):
     """Which of the LPD8's pad buttons is lit, from what a pad sent:
     "note", "cc" or "prog". None if it wasn't a pad."""
-    if kind in ("note_on", "note_off") and note in PADS:
+    if kind in ("note_on", "note_off") and (note in PADS or note in LIT_NOTES):
         return "note"
-    if kind == "control_change" and control in PAD_CCS:
+    if kind == "control_change" and (control in PAD_CCS or control in LIT_CCS):
         return "cc"
     if kind == "program_change" and program in PAD_PROGS:
         return "prog"
-    if (kind in ("note_on", "note_off") and note in LIT_NOTES) or \
-            (kind == "control_change" and control in LIT_CCS) or \
-            (kind == "program_change" and program in LIT_PROGS):
+    if kind == "program_change" and program in LIT_PROGS:
         return "lit"
     return None
 
@@ -1399,29 +1397,41 @@ def pad_hit(kind, note=None, velocity=0, control=None, value=0, program=None):
     return None
 
 
+# Vertical mode: the LPD8 turned a quarter turn clockwise, pads at the top.
+# The two rows of pads become two columns (pads 1-4 left, 5-8 right) and the
+# knobs sit below (K5-K8 left, K1-K4 right), so the rows swap jobs: the left
+# column does what the top row did, and deck 1 stays on the left.
+VERTICAL = False
+
+
+def place(i):
+    """The job of physical pad / knob i (0-7), after vertical mode."""
+    return (i + 4) % 8 if VERTICAL else i
+
+
 def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
                 source="lpd8", program=None):
     """The one place LPD8 messages are turned into effects. The real LPD8 and
     the on-screen pad both come through here with the same notes and CCs."""
     if kind in ("note_on", "note_off") and note in PADS:
         on = kind == "note_on" and velocity > 0
-        controls.pad(PADS.index(note), on, source=source)
+        controls.pad(place(PADS.index(note)), on, source=source)
     # PROG CHNG pads do nothing (Max: NOTE = effects, CC = stems)
     elif kind == "control_change" and control in PAD_CCS:
         if value > 0:                       # CC pads: a hit flips a stem
-            controls.push(f"flip{PAD_CCS.index(control)}")
-    # LPD8 program 2 (toggle pads): the pad says whether it's lit, and the
-    # stem follows it, so the light always matches
+            controls.push(f"flip{place(PAD_CCS.index(control))}")
+    # LPD8 program 2 (toggle pads, lit while on). NOTE: an effect stays on
+    # while its pad is lit. CC: the stem follows the pad, so the light matches.
     elif kind in ("note_on", "note_off") and note in LIT_NOTES:
         lit = kind == "note_on" and velocity > 0
-        controls.push(f"stem{LIT_NOTES.index(note)}={int(lit)}")
+        controls.pad(place(LIT_NOTES.index(note)), lit, source=source)
     elif kind == "control_change" and control in LIT_CCS:
-        controls.push(f"stem{LIT_CCS.index(control)}={int(value > 0)}")
+        controls.push(f"stem{place(LIT_CCS.index(control))}={int(value > 0)}")
     elif kind == "control_change":
         if control in KNOBS:
-            controls.knob(KNOBS.index(control), value / 127)
+            controls.knob(place(KNOBS.index(control)), value / 127)
         elif control in KNOBS_ALT:
-            controls.knob(KNOBS_ALT.index(control), value / 127)
+            controls.knob(place(KNOBS_ALT.index(control)), value / 127)
 
 
 def start_midi(controls, name_filter):

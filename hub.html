@@ -120,6 +120,11 @@
   .tpads div.on { background: var(--c); box-shadow: 0 0 20px color-mix(in srgb, var(--c) 55%, transparent); border-color: var(--c); }
   .tpads div.on .l, .tpads div.on .n { color: #fff; }
   .tpads div.out { --c: var(--red); background: rgba(255,61,90,.16); border-color: rgba(255,61,90,.7); }
+  .lpd.vert { grid-template-columns: minmax(0, 1fr); max-width: 360px; margin: 0 auto; }
+  .lpd.vert .tpads { grid-template-columns: repeat(2, 1fr); }
+  .lpd.vert .tpads div { aspect-ratio: 2; }
+  .lpd.vert .tknobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vertbtn { float: right; margin-top: -4px; }
   .tknobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-content: start; }
   .tknobs label { font-size: 10.5px; color: var(--dim); display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; overflow: hidden; font-weight: 600; }
   .tknobs label span:first-child { overflow: hidden; text-overflow: ellipsis; }
@@ -364,8 +369,9 @@
       </section>
 
       <section class="card" id="testCard">
-        <h2>LPD8 <small>live from the real one · click or use keys 1–8 to test (same MIDI)</small></h2>
-        <div class="lpd">
+        <h2>LPD8 <small>live from the real one · click or use keys 1–8 to test (same MIDI)</small>
+          <button class="btn sm vertbtn" id="vert" title="Turned a quarter turn clockwise: pads at the top, deck 1 on the left">Pads at top</button></h2>
+        <div class="lpd" id="lpd">
           <div><div class="tpads" id="tpads"></div>
             <button class="panicbtn" id="tpanic">PANIC · PADS 4 + 8 TOGETHER</button></div>
           <div class="tknobs" id="tknobs"></div>
@@ -530,19 +536,42 @@ function buildDecks() {
   $("decks").innerHTML = [0, 1].map(d => `
     <div class="deck" data-d="${d}">
       <div class="dhead">
-        <div><div class="dname">DECK ${d + 1}</div><div class="dside">${d ? "RIGHT · BOTTOM ROW" : "LEFT · TOP ROW"}</div></div>
+        <div><div class="dname">DECK ${d + 1}</div><div class="dside"></div></div>
         <span class="fxtag">effects here</span>
         <div class="fxon"></div>
       </div>
       <div class="stems">${STEMS.map((st, j) => `
         <div class="stem s-${st.toLowerCase()}" data-st="${st}">
           <div class="nm">${st[0] + st.slice(1).toLowerCase()}<span class="st">ON</span></div>
-          <div class="pad">pad ${d ? j + 1 : j + 5} · K${d * 4 + j + 1}</div>
+          <div class="pad"></div>
           <div class="lvl"><b></b></div>
         </div>`).join("")}</div>
     </div>`).join("");
 }
 buildDecks();
+// vertical mode (LPD8 turned so the pads are at the top): the left column
+// does the top row's job, so physical pad / knob i does job place(i)
+let VERT = false;
+const place = i => VERT ? (i + 4) % 8 : i;
+const phys = place;                         // swapping is its own inverse
+function setVertical(v) {
+  VERT = !!v;
+  $("lpd").classList.toggle("vert", VERT);
+  $("vert").classList.toggle("sel", VERT);
+  const padOrder = VERT ? [0,4,1,5,2,6,3,7] : [4,5,6,7,0,1,2,3];
+  const knobOrder = VERT ? [4,0,5,1,6,2,7,3] : [0,1,2,3,4,5,6,7];
+  padOrder.forEach((i, k) => { if (tPadEls[i]) tPadEls[i].style.order = k; });
+  knobOrder.forEach((i, k) => { if (tKnobEls[i]) {
+    const w = tKnobEls[i].parentElement; w.style.order = k;
+    setText(w.querySelector(".kn"), CFG.knobs[place(i)] || ""); } });
+  document.querySelectorAll(".deck").forEach(row => {
+    const d = +row.dataset.d;
+    setText(row.querySelector(".dside"), VERT ? (d ? "RIGHT COLUMN" : "LEFT COLUMN")
+                                              : (d ? "RIGHT · BOTTOM ROW" : "LEFT · TOP ROW"));
+    row.querySelectorAll(".stem").forEach((el, j) =>
+      setText(el.querySelector(".pad"), `pad ${phys(d ? j : j + 4) + 1} · K${phys(d * 4 + j) + 1}`));
+  });
+}
 
 function renderDecks(s) {
   const stems = s.stems || [{}, {}], fxOn = s.fx_on || [[], []];
@@ -551,7 +580,7 @@ function renderDecks(s) {
     const here = s.running && s.layout === "fx" && (s.deck || 1) === d + 1;
     const tag = row.querySelector(".fxtag");
     tag.classList.toggle("here", here);
-    setText(tag, here ? "effects on this deck" : `effects: touch K${d * 4 + 1}–K${d * 4 + 4}`);
+    setText(tag, here ? "effects on this deck" : `effects: touch K${phys(d * 4) + 1}–K${phys(d * 4) + 4}`);
     tag.classList.toggle("hidden", !s.running || s.layout !== "fx");
     const fo = row.querySelector(".fxon"), ftxt = (fxOn[d] || []).join(" · ");
     if (fo.dataset.t !== ftxt) { fo.dataset.t = ftxt;
@@ -803,14 +832,18 @@ for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
   r.addEventListener("dblclick", () => { r.value = Math.round(CFG.defaults[i] * 127); r.dispatchEvent(new Event("input")); });
   $("tknobs").appendChild(w); tKnobEls[i] = r; tKnobVals[i] = w.querySelector("label span:last-child");
 }
+setVertical(false);
+$("vert").onclick = () => { setVertical(!VERT); act("/api/settings", {vertical: VERT}); };
 function syncTestPad(s) {                  // follow the real LPD8 too
-  s.knobs.forEach((v, i) => {
-    if (!(Date.now() - (tBusy[i] || 0) < 600)) tKnobEls[i].value = Math.round(v * 127);
-    setText(tKnobVals[i], (s.labels && s.labels[i]) || Math.round(v * 100) + "%");
+  if (!!s.vertical !== VERT) setVertical(s.vertical);
+  tKnobEls.forEach((el, i) => {
+    const j = place(i), v = s.knobs[j] ?? 0;
+    if (!(Date.now() - (tBusy[i] || 0) < 600)) el.value = Math.round(v * 127);
+    setText(tKnobVals[i], (s.labels && s.labels[j]) || Math.round(v * 100) + "%");
   });
   const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.engine === "serato" && s.layout === "stems";
   tPadEls.forEach((el, i) => {
-    const nm = padName(i), l = el.querySelector(".l"), n = el.querySelector(".n");
+    const nm = padName(place(i)), l = el.querySelector(".l"), n = el.querySelector(".n");
     const shown = stemMode ? nm.split(" ").slice(1).join(" ") : nm;
     if (l.textContent !== shown) l.textContent = shown;
     const sub = `PAD ${i + 1}` + (stemMode ? ` · DECK ${nm[0] === "L" ? 1 : 2}` : "");

@@ -133,6 +133,7 @@ DEFAULTS = {
     "manual_bpm": 124.0,     # used when tempo is "manual" (tap or type)
     "serato_mapped": False,  # the one-time Serato mapping has been done
     "lights_done": False,    # the LPD8's pad-light programs have been written once
+    "vertical": False,       # LPD8 turned with the pads at the top
     "stem_light": "",        # Serato's stem button light: "in" = lit while playing, "out" = lit while out, "" = not learned yet
 }
 
@@ -363,6 +364,7 @@ class Midi:
 class Hub:
     def __init__(self):
         self.settings = load_settings()
+        fx.VERTICAL = bool(self.settings.get("vertical"))
         self.controls = self._new_controls()
         self.link = None
         self.brain = None            # Serato mode: pads -> MIDI to Serato
@@ -932,6 +934,7 @@ class Hub:
             "pads": self.controls.pad_names, "knob_names": self.controls.knob_names,
             "engine": self.settings.get("engine"),
             "layout": self.settings.get("layout", "fx"),
+            "vertical": bool(self.settings.get("vertical")),
             "setup": self.setup.status() if self.setup else None,
             "update": self.upd,
             "serato_port": self.serato_seen,
@@ -1105,8 +1108,10 @@ class Hub:
                 v = int(v)
                 if v not in (128, 256, 512, 1024):
                     continue
-            if k in ("link", "autostart"):
+            if k in ("link", "autostart", "vertical"):
                 v = bool(v)
+            if k == "vertical":
+                fx.VERTICAL = v
             if k == "sync_nudge":
                 v = int(max(-80, min(80, int(v))))
             if k == "stem_light" and v not in ("", "in", "out"):
