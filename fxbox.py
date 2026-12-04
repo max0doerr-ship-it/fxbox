@@ -1406,12 +1406,9 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
     if kind in ("note_on", "note_off") and note in PADS:
         on = kind == "note_on" and velocity > 0
         controls.pad(PADS.index(note), on, source=source)
-    elif kind == "program_change" and program in PAD_PROGS:
-        # PROG CHNG pads send one message per hit, nothing on release
-        i = PAD_PROGS.index(program)
-        controls.push(f"flip{i}")
+    # PROG CHNG pads do nothing (Max: NOTE = effects, CC = stems)
     elif kind == "control_change" and control in PAD_CCS:
-        if value > 0:                       # CC pads: a hit flips, like PROG CHNG
+        if value > 0:                       # CC pads: a hit flips a stem
             controls.push(f"flip{PAD_CCS.index(control)}")
     # LPD8 program 2 (toggle pads): the pad says whether it's lit, and the
     # stem follows it, so the light always matches
@@ -1420,8 +1417,6 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
         controls.push(f"stem{LIT_NOTES.index(note)}={int(lit)}")
     elif kind == "control_change" and control in LIT_CCS:
         controls.push(f"stem{LIT_CCS.index(control)}={int(value > 0)}")
-    elif kind == "program_change" and program in LIT_PROGS:
-        controls.push(f"flip{LIT_PROGS.index(program)}")
     elif kind == "control_change":
         if control in KNOBS:
             controls.knob(KNOBS.index(control), value / 127)

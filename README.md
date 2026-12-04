@@ -53,10 +53,10 @@ FX slots and stems are on/off buttons in Serato: fxbox presses them once to swit
 
 ## The layout
 
-The LPD8's own **NOTE / PROG CHNG / CC** buttons pick what the pads do (they light up, so you always know):
+The LPD8's own **NOTE / CC** buttons pick what the pads do (PROG CHNG does nothing) (they light up, so you always know):
 
 - **NOTE: effects** (below).
-- **PROG CHNG or CC: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
+- **CC: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
 
 **Lit stem pads:** press **Set up LPD8 lights** in the hub once. fxbox writes two programs to the LPD8 (the same thing Akai's editor does). Then **PROGRAM + pad 2** on the LPD8 gives you the stem pads, coloured by stem (vocals blue, melody green, bass orange, drums purple) and **red while that stem is out**. **PROGRAM + pad 1** goes back to the effect pads. The LPD8 can't take light changes from a computer while you play, so the lights come from its own toggle mode: after PANIC a red pad stays red until you hit it.
 

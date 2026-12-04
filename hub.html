@@ -344,10 +344,10 @@
     </div>
     <div class="state"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
     <div class="spacer"></div>
-    <div class="mode" id="layout" title="Same as the LPD8's own NOTE / PROG CHNG / CC buttons">
+    <div class="mode" id="layout" title="Same as the LPD8's own NOTE / CC buttons">
       <span class="ind" id="modeInd"></span>
       <button data-v="fx"><b>Effects</b><small>NOTE</small></button>
-      <button data-v="stems"><b>Stems</b><small>PROG CHNG · CC</small></button>
+      <button data-v="stems"><b>Stems</b><small>CC</small></button>
     </div>
     <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
     <button class="btn big go" id="power">Start</button>
@@ -505,14 +505,23 @@ function fillSelects() {
 }
 
 // One status area: plain one-line messages, or a green "All good"
+let lastStatusKey = "";
 function showStatus(lines) {
   if (!lines.some(p => p.level === "warn" || p.level === "error")) lines = [{level: "ok", text: "All good"}, ...lines];
+  // only rebuild when the words change (it's checked ~7 times a second, and
+  // rebuilding restarted the slide-in every time, which looked like lag)
+  const key = lines.map(p => p.level + p.text).join("\n");
+  if (key === lastStatusKey) return;
+  lastStatusKey = key;
   $("status").replaceChildren(...lines.map(p => {
     const d = document.createElement("div"); d.className = p.level;
     const t = document.createElement("span"); t.textContent = p.text;
     d.append(document.createElement("i"), t); return d;
   }));
 }
+
+// set text only when it changes, so the page doesn't redo work 7 times a second
+const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 
 // ---- decks: two rows, like the LPD8 (top row = deck 1) ----------------------
 function buildDecks() {
@@ -540,7 +549,7 @@ function renderDecks(s) {
     const here = s.running && s.layout === "fx" && (s.deck || 1) === d + 1;
     const tag = row.querySelector(".fxtag");
     tag.classList.toggle("here", here);
-    tag.textContent = here ? "effects on this deck" : `effects: touch K${d * 4 + 1}–K${d * 4 + 4}`;
+    setText(tag, here ? "effects on this deck" : `effects: touch K${d * 4 + 1}–K${d * 4 + 4}`);
     tag.classList.toggle("hidden", !s.running || s.layout !== "fx");
     const fo = row.querySelector(".fxon"), ftxt = (fxOn[d] || []).join(" · ");
     if (fo.dataset.t !== ftxt) { fo.dataset.t = ftxt;
@@ -551,16 +560,16 @@ function renderDecks(s) {
       if (key in prevOut && prevOut[key] !== out) replay(el, "flip");
       prevOut[key] = out;
       el.classList.toggle("out", out);
-      el.querySelector(".st").textContent = out ? "OUT" : "ON";
+      setText(el.querySelector(".st"), out ? "OUT" : "ON");
       el.querySelector(".lvl b").style.width = Math.round((s.knobs[d * 4 + j] ?? 1) * 100) + "%";
     });
   });
   const f = s.following || "no";
   $("followDot").className = "dot " + (f === "yes" ? "on" : "");
-  $("followText").textContent = !s.running ? "Press Start to drive Serato." :
+  setText($("followText"), !s.running ? "Press Start to drive Serato." :
     f === "yes" ? "Following Serato: stems you switch on the GRV6 show here too." :
     f === "learning" ? "Serato is talking back. Switch any stem on the LPD8 twice and fxbox follows the GRV6 from then on." :
-    "Showing what fxbox switched. To follow the GRV6 too, see Follows Serato's stems in Setup.";
+    "Showing what fxbox switched. To follow the GRV6 too, see Follows Serato's stems in Setup.");
 }
 
 function moveModeInd() {          // the highlight slides to the chosen mode
@@ -578,17 +587,17 @@ function check(id, ok, text, todo = !ok) {
   if (prevOk[id] === false && ok) replay(el, "justok");
   prevOk[id] = ok;
   el.className = "chk " + (ok ? "ok" : todo ? "todo" : "");
-  el.querySelector(".ic").textContent = ok ? "✓" : todo ? "!" : "·";
-  el.querySelector(".d").textContent = text;
+  setText(el.querySelector(".ic"), ok ? "✓" : todo ? "!" : "·");
+  setText(el.querySelector(".d"), text);
 }
 
 function render() {
   const s = S, ser = s.engine === "serato";
   if (CFG.engine && CFG.engine !== s.engine && !recalled()) { location.reload(); return; }   // the pads and knobs changed
-  $("ver").textContent = "v" + s.version;
+  setText($("ver"), "v" + s.version);
   $("dot").className = "dot " + (s.running ? "on" : s.error ? "err" : "");
-  $("stateText").textContent = s.running ? (ser ? "Driving Serato" : "Effects running") : s.error ? "Stopped (see below)" : "Stopped";
-  $("power").textContent = s.running ? "Stop" : "Start";
+  setText($("stateText"), s.running ? (ser ? "Driving Serato" : "Effects running") : s.error ? "Stopped (see below)" : "Stopped");
+  setText($("power"), s.running ? "Stop" : "Start");
   $("power").className = "btn big " + (s.running ? "stop" : "go");
   const probs = [...(s.problems || [])];
   if (devErr && !ser) probs.push({level: "error", text: devErr});
@@ -596,7 +605,7 @@ function render() {
   showStatus(probs);
 
   // tempo
-  $("bpm").textContent = s.running ? s.bpm.toFixed(1) : "—";
+  setText($("bpm"), s.running ? s.bpm.toFixed(1) : "—");
   const b = Math.floor(s.beat) % 4;
   [...$("beats").children].forEach((d, j) => d.classList.toggle("on", s.running && j === b));
   const whole = Math.floor(s.beat);
@@ -615,13 +624,13 @@ function render() {
   else if (!s.settings.link) { sync = "OFF"; sub = "Link is turned off"; }
   else if (!s.link_available) { sync = "NO LINK"; sub = "Link library missing, run install.bat"; }
   else { sync = "WAITING"; sub = "turn on Link in Serato (see Cheat sheet)"; }
-  $("sync").textContent = sync; $("syncSub").textContent = sub;
+  setText($("sync"), sync); setText($("syncSub"), sub);
   $("sync").style.color = (!manual && (linked || (s.running && s.mode === "AUTO"))) ? "var(--green)" : "var(--amber)";
   $("auto").classList.toggle("sel", !manual); $("tap").classList.toggle("sel", manual);
   if (document.activeElement !== $("bpmIn")) $("bpmIn").value = (s.running ? s.bpm : s.settings.manual_bpm).toFixed(1);
   if (!(Date.now() - nudgeBusy < 800)) $("nudge").value = s.settings.sync_nudge || 0;
   const nv = +$("nudge").value;
-  $("nudgeTxt").textContent = nv === 0 ? "0 ms" : `${Math.abs(nv)} ms ${nv > 0 ? "later" : "earlier"}`;
+  setText($("nudgeTxt"), nv === 0 ? "0 ms" : `${Math.abs(nv)} ms ${nv > 0 ? "later" : "earlier"}`);
 
   // mode, decks, setup
   $("layout").classList.toggle("hidden", !ser);
@@ -641,20 +650,20 @@ function render() {
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
     check("ckLights", !!s.settings.lights_done, s.settings.lights_done ?
       "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" : "once: lets the stem pads stay lit", false);
-    $("lights").textContent = s.settings.lights_done ? "Again" : "Set up";
+    setText($("lights"), s.settings.lights_done ? "Again" : "Set up");
     check("ckMap", !!s.settings.serato_mapped, s.settings.serato_mapped ? "both decks, redo a deck any time" : "once per deck, see How below");
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
     const f = s.following || "no";
     check("ckFollow", f === "yes", f === "yes" ? "GRV6 stem changes show up here" :
       f === "learning" ? "switch a stem on the LPD8 twice to finish" : "tick Enable output lighting in Serato, press L on each stem button when mapping", false);
     const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
-    $("setupSub").textContent = done ? "ready to play" : "a few things left";
+    setText($("setupSub"), done ? "ready to play" : "a few things left");
     const st = s.setup;
     $("mapOn").classList.toggle("hidden", !st);
     if (st) {
-      $("mapN").textContent = `DECK ${st.deck} · STEP ${st.n} OF ${st.of} · ${st.label.toUpperCase()}` + (st.sent ? " · SENT" : "");
-      $("mapWhere").textContent = st.where;
-      $("mapNext").textContent = st.n === st.of ? "Finish" : "Next (pad 2)";
+      setText($("mapN"), `DECK ${st.deck} · STEP ${st.n} OF ${st.of} · ${st.label.toUpperCase()}` + (st.sent ? " · SENT" : ""));
+      setText($("mapWhere"), st.where);
+      setText($("mapNext"), st.n === st.of ? "Finish" : "Next (pad 2)");
     }
     if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;
   } else {
@@ -662,7 +671,7 @@ function render() {
     $("inRow").style.opacity = s.settings.source === "input" ? 1 : .45;
     $("input").disabled = s.settings.source !== "input";
     $("autostart").checked = !!s.settings.autostart;
-    $("audioInfo").textContent = s.running ? `${s.cpu}% CPU · ${s.latency_ms ?? "?"} ms delay · ${s.xruns} glitches` : "";
+    setText($("audioInfo"), s.running ? `${s.cpu}% CPU · ${s.latency_ms ?? "?"} ms delay · ${s.xruns} glitches` : "");
   }
 
   // activity
@@ -738,13 +747,13 @@ $("rescan").onclick = async () => { await act("/api/rescan"); if (S && S.engine 
 
 // ---- LPD8: live view and test pad in one -----------------------------------
 // Sends through the same POST /midi as the /pad page, so the hub handles it
-// exactly like the real LPD8 (NOTE: notes 36-43, PROG CHNG: programs 0-7).
+// exactly like the real LPD8 (NOTE: notes 36-43, CC: CC 12-19).
 const CFG = /*CONFIG*/null || {
   engine: "",
   pages: [["FX", ["ECHO","REVERB","ROLL","BASS KILL","ECHO OUT","BUILD","BACKSPIN","VINYL STOP"]]],
   knobs: ["FILTER","ECHO TIME","FEEDBACK","FX LEVEL","ROLL LEN","VERB SIZE","BUILD LEN","CRUSH"],
   defaults: [0.5,0.4,0.45,0.75,0.5,0.6,0.6,0.0],
-  padNotes: [36,37,38,39,40,41,42,43], knobCCs: [70,71,72,73,74,75,76,77], padProgs: [0,1,2,3,4,5,6,7]
+  padNotes: [36,37,38,39,40,41,42,43], knobCCs: [70,71,72,73,74,75,76,77], padCCs: [12,13,14,15,16,17,18,19]
 };
 const STEM_COL = {VOCALS: "var(--vocals)", MELODY: "var(--melody)", BASS: "var(--bass)", DRUMS: "var(--drums)"};
 const sendMidi = msg => fetch("/midi", {method: "POST", body: JSON.stringify(msg)}).catch(() => {});
@@ -771,8 +780,8 @@ function tPress(i, on) {
   on ? tHeld.add(i) : tHeld.delete(i);
   tPadEls[i].classList.toggle("on", on);
   if (on) replay(tPadEls[i], "hit");
-  // send what the real LPD8 sends in the current mode (NOTE / PROG CHNG)
-  if (S && S.engine === "serato" && S.layout === "stems") { if (on) sendMidi({type: "program_change", program: CFG.padProgs[i]}); }
+  // send what the real LPD8 sends in the current mode (NOTE / CC)
+  if (S && S.engine === "serato" && S.layout === "stems") sendMidi({type: "control_change", control: CFG.padCCs[i], value: on ? 127 : 0});
   else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
 }
 for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
@@ -790,7 +799,7 @@ for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
 function syncTestPad(s) {                  // follow the real LPD8 too
   s.knobs.forEach((v, i) => {
     if (!(Date.now() - (tBusy[i] || 0) < 600)) tKnobEls[i].value = Math.round(v * 127);
-    tKnobVals[i].textContent = (s.labels && s.labels[i]) || Math.round(v * 100) + "%";
+    setText(tKnobVals[i], (s.labels && s.labels[i]) || Math.round(v * 100) + "%");
   });
   const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.engine === "serato" && s.layout === "stems";
   tPadEls.forEach((el, i) => {

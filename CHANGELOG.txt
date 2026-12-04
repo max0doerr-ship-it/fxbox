@@ -3,6 +3,20 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.4  (4 Dec 2026)  -  NOTE = effects, CC = stems, smoother
+-------------------------------------------------------------------
+  - The LPD8's buttons, simpler: NOTE = effect pads, CC = stem toggles.
+    PROG CHNG does nothing now. The hub's switch says the same. (On the
+    lit stem program, PROGRAM + pad 2, the pads are always stems.)
+  - Fix: the status bar at the top no longer stutters. It was being
+    redrawn 7 times a second, restarting its slide-in each time. The hub
+    now only redraws text that actually changed.
+  - Update works without pressing Stop first in Serato mode, and fxbox
+    starts again by itself afterwards.
+  - When fxbox is stopped, the status bar says so: the pads don't reach
+    Serato until you press Start.
+
+
 VERSION 4.3  (4 Dec 2026)  -  the "fxbox" MIDI port stays put
 --------------------------------------------------------------
   - fxbox's "fxbox" MIDI port now stays open the whole time fxbox is

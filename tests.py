@@ -283,7 +283,7 @@ def test_serato_setup_steps():
 
 
 def test_serato_stems_layouts():
-    """PROG CHNG: top row = deck 1 stems, bottom row = deck 2, a hit flips
+    """CC: top row = deck 1 stems, bottom row = deck 2, a hit flips
     one off and on, CC the same. NOTE: back to the FX pads."""
     c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     out = []
@@ -292,7 +292,10 @@ def test_serato_stems_layouts():
     assert fx.pad_mode("control_change", control=fx.PAD_CCS[0]) == "cc"
     assert fx.pad_mode("note_on", note=36) == "note"
     assert fx.pad_mode("control_change", control=70) is None     # a knob
-    hit = lambda i: fx.handle_midi(c, "program_change", program=fx.PAD_PROGS[i])
+    hit = lambda i: fx.handle_midi(c, "control_change", control=fx.PAD_CCS[i], value=127)
+    fx.handle_midi(c, "program_change", program=fx.PAD_PROGS[6])   # PROG CHNG: nothing
+    b.tick()
+    assert not b.state and not out
     hit(6)                                         # pad 7: L BASS
     b.tick()
     assert b.state == {(0, "STEM BASS"): True}, b.state
@@ -341,7 +344,7 @@ def test_follows_serato_stems():
     # before learning, Serato's lights change nothing
     assert not b.heard(0, "STEM DRUMS", True) and not b.state
     assert b.following() == "learning"
-    hit = lambda i: fx.handle_midi(c, "program_change", program=fx.PAD_PROGS[i])
+    hit = lambda i: fx.handle_midi(c, "control_change", control=fx.PAD_CCS[i], value=127)
     hit(6); b.tick()                               # L BASS out ...
     b.heard(0, "STEM BASS", False)                 # ... Serato's light goes off
     hit(6); b.tick()                               # back in ...

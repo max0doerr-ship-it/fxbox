@@ -40,7 +40,7 @@ BUILD_LEN = 32          # BUILD: 8 bars, the usual house build
 
 STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"]
 
-# The stem pads (LPD8's PROG CHNG / CC buttons, or program 2): top row = deck 1
+# The stem pads (the LPD8's CC button, or program 2): top row = deck 1
 # (left), bottom row = deck 2 (right), vocals / melody / bass / drums left to
 # right. Each hit takes that stem out, the next hit brings it back.
 STEM_PADS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS",
@@ -320,12 +320,12 @@ class Brain:
         return {(self.deck, key) for key in on}, ccs
 
     def want_stems(self, flips=()):
-        """Stems layout (PROG CHNG or CC): each hit flips one stem."""
+        """Stems layout (CC): each hit flips one stem."""
         for f in flips:
             if isinstance(f, tuple):          # LPD8 program 2: set to what the light shows
                 dk = stem_pad(STEM_PADS[f[0]])
                 self.latched = self.latched | {dk} if f[1] else self.latched - {dk}
-            else:                             # PROG CHNG / CC hit: flip
+            else:                             # CC hit: flip
                 self.latched ^= {stem_pad(STEM_PADS[f])}
         return set(self.latched), {}
 

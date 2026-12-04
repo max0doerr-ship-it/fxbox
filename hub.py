@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.3"
+VERSION = "4.4"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -292,10 +292,12 @@ class Midi:
                 program=None):
         self.record(source, kind, note=note, velocity=velocity, control=control, value=value,
                     program=program)
-        # the LPD8's NOTE / PROG CHNG / CC buttons pick the layout in Serato mode
+        # the LPD8's NOTE / CC buttons pick the layout in Serato mode
+        # (NOTE = effects, CC = stems; PROG CHNG does nothing)
         mode = fx.pad_mode(kind, note=note, control=control, program=program)
-        if mode and self.hub.serato_mode and not (self.hub.setup and self.hub.setup.active):
-            self.hub.set_layout({"note": "fx", "prog": "stems", "cc": "stems", "lit": "stems"}[mode])
+        lay = {"note": "fx", "cc": "stems", "lit": "stems"}.get(mode)
+        if lay and self.hub.serato_mode and not (self.hub.setup and self.hub.setup.active):
+            self.hub.set_layout(lay)
         setup = self.hub.setup
         if setup is not None and setup.active and \
                 fx.pad_mode(kind, note=note, control=control, program=program):
@@ -1014,6 +1016,9 @@ class Hub:
 
     def _serato_problems(self):
         out = []
+        if not self.want_running and not (self.upd and self.upd["step"] in ("download", "check", "restart")):
+            out.append({"level": "warn", "text": "fxbox is stopped, so the pads don't reach Serato. "
+                        "Press Start."})
         if self.cable_installing:
             out.append({"level": "info", "text": "Installing the MIDI cable… click Yes if "
                         "Windows asks for permission (about a minute)."})
@@ -1334,6 +1339,8 @@ def make_handler(hub, shutdown):
                     threading.Thread(target=shutdown, daemon=True).start()
                     return
                 elif p == "/api/update":
+                    if hub.running and hub.serato_mode:
+                        hub.stop()       # Serato makes the sound: just let go, fxbox starts again after
                     if hub.running:
                         self._send(200, {"ok": False, "restart": False, "message":
                                          "Couldn't update: press Stop first – updating restarts "
