@@ -15,17 +15,18 @@ Press Stop, then Update in fxbox.
     Stems you take out stay out when you go back to NOTE. PANIC brings
     everything back. The test pad sends the same messages as the LPD8 in
     each mode.
-  - New knobs: K1-K4 stem levels (vocals, melody, bass, drums), K5 FX
-    depth, K6 FX beats (also the roll length), K7 build length, K8 deck.
-    Knob pickup: after switching decks a knob only takes over once it
-    reaches where that deck already is, so nothing jumps.
+  - Knobs are now stem levels, laid out like the stem pads: top row
+    K1-K4 = deck 1 (left), bottom row K5-K8 = deck 2 (right), vocals,
+    melody, bass, drums.
+  - The effect pads work on the deck you last touched (a stem knob or a
+    stem pad). ROLL is a 1/4-beat roll and BUILD lasts 8 bars.
   - Pad 8 is now DRUMS ONLY (vocals, melody and bass out while held).
   - fxbox makes its own "fxbox" MIDI port to Serato. Press "Install MIDI
     cable" once in the hub (Windows asks for permission once). You never
     have to open loopMIDI or add a port. Windows 11's built-in MIDI
     loopback also works.
-  - Mapping helper: 20 steps per deck now (stem levels, FX depth, FX
-    beats added). Remap once after updating.
+  - Mapping helper: 18 steps per deck now (stem levels added). Remap
+    once after updating.
   - 2 more self-tests (17 in all).
 
 

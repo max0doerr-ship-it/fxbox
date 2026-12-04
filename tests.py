@@ -210,12 +210,11 @@ def test_serato_toggles_shared():
 
 def test_serato_build_rolls_shrink():
     c, b, out = brain()
-    c.knob(6, 0.0)                                 # BUILD LEN: 2 bars = 8 beats
-    c.pad(5, True, "lpd8")
+    c.pad(5, True, "lpd8")                         # 8 bars = 32 beats = 16 s at 120
     t0 = c.stamp_snapshot()["BUILD"]
     rolls = []
-    for i in range(0, 90):
-        b.tick(t0 + i * 0.05)                      # 4.5 s at 120 BPM = 9 beats
+    for i in range(0, 340):
+        b.tick(t0 + i * 0.05)
         held = [k for (d, k) in b.state if k.startswith("ROLL")]
         assert len(held) == 1, held                # one roll at a time
         if not rolls or rolls[-1] != held[0]:
@@ -223,7 +222,7 @@ def test_serato_build_rolls_shrink():
     assert rolls == ["ROLL4", "ROLL3", "ROLL2", "ROLL1", "ROLL0"], rolls
     assert b.cc[(0, "FX3D")] == 127
     c.pad(5, False, "lpd8")
-    b.tick(t0 + 5)
+    b.tick(t0 + 18)
     assert not b.state, b.state
 
 
@@ -246,7 +245,7 @@ def test_serato_panic_and_deck():
         c.pad(i, True, "lpd8")
     b.tick()
     assert len(b.state) >= 5
-    c.knob(7, 1.0)                                 # K8 to deck 2: deck 1 lets go
+    c.knob(5, 0.5)                                 # touch a deck 2 knob: effects follow
     b.tick()
     assert b.state and all(d == 1 for d, _ in b.state), b.state
     assert all(m[1] == 14 for m in out[-6:] if m[0] == "note_on")
@@ -263,7 +262,7 @@ def test_serato_setup_steps():
     st.pad(0)
     assert sent == [("note_on", 14, 0, 127), ("note_off", 14, 0, 0)], sent
     st.pad(1)
-    st.i = se.SETUP_KEYS.index("FXD")              # a knob step
+    st.i = se.SETUP_KEYS.index("LVL BASS")         # a knob step
     sent.clear()
     st.pad(0)
     assert sent and all(m[0] == "control_change" for m in sent)
@@ -314,28 +313,16 @@ def test_serato_stems_layouts():
     assert not b.state, b.state
 
 
-def test_serato_knob_pickup():
-    """Stem levels follow the knob, and after a deck switch a knob only takes
-    over once it reaches that deck's level, so nothing jumps."""
+def test_serato_knobs_split():
+    """K1-K4 = deck 1 stem levels, K5-K8 = deck 2, vocals/melody/bass/drums."""
     c, b, out = brain()
-    c.knob(2, 0.2)                                 # K3 bass level, deck 1
+    c.knob(2, 0.2)                                 # K3: deck 1 bass
+    c.knob(7, 0.6)                                 # K8: deck 2 drums
     b.tick()
     assert b.cc[(0, "LVL BASS")] == round(127 * 0.2)
-    c.knob(7, 1.0)                                 # deck 2: first time, follows at once
-    b.tick()
-    c.knob(2, 0.9)
-    b.tick()
-    assert b.cc[(1, "LVL BASS")] == round(127 * 0.9)
-    c.knob(7, 0.0)                                 # back to deck 1 (bass at 20%)
-    b.tick()
-    c.knob(2, 0.8)
-    b.tick()
-    assert b.cc[(0, "LVL BASS")] == round(127 * 0.2), "jumped before pickup"
-    assert b.labels()[2] == "→ 20%"
-    c.knob(2, 0.1)                                 # passes 20%: picked up
-    b.tick()
-    assert b.cc[(0, "LVL BASS")] == round(127 * 0.1)
-
+    assert b.cc[(1, "LVL DRUMS")] == round(127 * 0.6)
+    assert ("control_change", 13, 12, 25) in out and ("control_change", 14, 13, 76) in out, out
+    assert b.deck == 1                             # last touched: deck 2
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 

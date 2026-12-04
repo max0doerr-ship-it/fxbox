@@ -42,10 +42,10 @@ The **Test pad** in the hub (show or hide it with the Test pad button) and the p
 2. In Serato: **Setup > MIDI**, turn on **fxbox** and make a **new preset** called fxbox. Serato forgets mappings that aren't saved in a preset.
 3. Pick the FX in **FX unit 1** (used for deck 1) and **FX unit 2** (deck 2): slot 1 **Echo**, slot 2 **Reverb**, slot 3 a **riser** (a high-pass filter or noise).
 4. Click **MIDI** at the top left of Serato, then press **Start mapping deck 1** in the hub's Serato setup card.
-5. The hub shows one control at a time. Click it in Serato, then press **pad 1** on the LPD8 (Serato stays in front). The grey box turns blue. **Pad 2** = next, **pad 3** = back. 20 steps per deck, about 5 minutes. Press Next to skip anything Serato won't take.
+5. The hub shows one control at a time. Click it in Serato, then press **pad 1** on the LPD8 (Serato stays in front). The grey box turns blue. **Pad 2** = next, **pad 3** = back. 18 steps per deck, about 5 minutes. Press Next to skip anything Serato won't take.
 6. Do the same for **deck 2**, click MIDI again in Serato to leave mapping mode, and save the preset.
 
-What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. CC 2 is FX slot 3's depth (BUILD), CC 3 the FX depth, CC 4 FX beats and CC 10–13 the four stem levels.
+What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. CC 2 is FX slot 3's depth (BUILD) and CC 10–13 the four stem levels.
 
 FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off. If you also switch one by hand on the GRV6 while fxbox holds it, they can get out of step. Press it once by hand to fix it.
 
@@ -57,7 +57,7 @@ The LPD8's own **NOTE / PROG CHNG / CC** buttons pick what the pads do (they lig
 - **PROG CHNG: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
 - **CC: stems, held.** Same pads, but the stem is only out while you hold the pad.
 
-Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode.
+Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode. The effect pads work on the deck you last touched (a stem knob or stem pad), deck 1 to start with.
 
 **Effect pads (NOTE, hold):**
 
@@ -66,10 +66,10 @@ Stems you take out stay out when you go back to NOTE. PANIC brings everything ba
 | **Bottom row** | **Pad 1 ECHO** | **Pad 2 REVERB** | **Pad 3 ROLL** | **Pad 4 BASS KILL** |
 
 - **ECHO / REVERB:** Serato's echo (FX slot 1) or reverb (slot 2) while held.
-- **ROLL:** loop roll while held, length on K6.
+- **ROLL:** 1/4-beat loop roll while held.
 - **BASS KILL:** the bass stem out while held.
 - **ECHO OUT:** echo on straight away. On the next beat the track cuts out (all stems off) and only the echo rings. Let go to bring it back.
-- **BUILD:** a loop roll that keeps getting shorter (1 beat down to 1/16) over 2–16 bars (K7) while FX slot 3 rises. Let go for the drop.
+- **BUILD:** a loop roll that keeps getting shorter (1 beat down to 1/16) over 8 bars while FX slot 3 rises. Let go for the drop.
 - **REVERSE:** Serato's censor. Plays backwards while held, and the track carries on underneath.
 - **DRUMS ONLY:** vocals, melody and bass out while held.
 - **PANIC: pads 4 + 8 together.** Everything fxbox switched on in Serato goes off at once.
@@ -78,18 +78,12 @@ Two pads can share one thing (ECHO and ECHO OUT both use the echo, BASS KILL and
 
 **Knobs:**
 
-| Knob | Sets |
-|---|---|
-| 1 VOCALS | vocals stem level |
-| 2 MELODY | melody stem level |
-| 3 BASS | bass stem level |
-| 4 DRUMS | drums stem level |
-| 5 FX DEPTH | Serato's FX depth (dry/wet) |
-| 6 FX BEATS | FX beats, and the roll length (1/16 to 1 beat) |
-| 7 BUILD LEN | 2, 4, 8 or 16 bars (starts at 8) |
-| 8 DECK | left: deck 1, right: deck 2 (what K1–K6 and the effect pads work on) |
+Stem levels, laid out like the stem pads: the top row is deck 1 (left), the bottom row deck 2 (right).
 
-Knob pickup: after you switch decks, a knob only takes over once you turn it past where that deck already is, so levels never jump. Until then the hub shows where Serato is (for example "→ 20%").
+| | Vocals | Melody | Bass | Drums |
+|---|---|---|---|---|
+| **Top row (deck 1)** | K1 | K2 | K3 | K4 |
+| **Bottom row (deck 2)** | K5 | K6 | K7 | K8 |
 
 The **Cheat sheet** button in the hub shows all of this on one page you can print.
 
