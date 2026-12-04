@@ -43,7 +43,7 @@ STEMS_PAD = [("DRUMS ONLY", {"VOCALS", "MELODY", "BASS"}),
 ROLL_LENS = [1/16, 1/8, 1/4, 1/2, 1.0]
 BUILD_LENS = fx.BUILD_LENS                  # 2, 4, 8 or 16 bars
 CHANNELS = [13, 14]                         # 0-based: MIDI channels 14 and 15
-PORT_NAMES = ["fxbox", "loopmidi"]          # the virtual cable to Serato
+PORT_NAMES = ["fxbox", "loopmidi", "loopback a", "loopback"]   # loopMIDI, or Windows 11's built-in loopback (fxbox sends into A, Serato listens on B)
 
 PAD_HELP = {
     "ECHO": "Serato's echo (FX slot 1) while held. Amount on K1.",

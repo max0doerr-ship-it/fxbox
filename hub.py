@@ -511,9 +511,9 @@ class Hub:
             self.error = f"Can't read MIDI devices: {err}. Run install.bat."
             return False
         if port is None:
-            self.error = ("loopMIDI isn't running, so fxbox can't reach Serato. Start loopMIDI "
-                          "(the free virtual MIDI cable), click + to add a port, then fxbox "
-                          "connects by itself. See Serato setup below.")
+            self.error = ("No MIDI cable to Serato found. Turn on Windows' built-in MIDI "
+                          "loopback (MIDI Settings app), or start loopMIDI and click + to add "
+                          "a port. fxbox connects by itself.")
             return False
         import mido
         try:

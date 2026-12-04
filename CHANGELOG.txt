@@ -29,6 +29,9 @@ the hub (Serato setup card, about 5 minutes per deck).
     has switched on in Serato, and lists every message sent to Serato.
   - fxbox's own sound is still there: pick "fxbox (demo)" as the mode.
   - 5 new self-tests for the Serato mode (15 in all).
+  - Also finds Windows 11's built-in MIDI loopback, so loopMIDI isn't
+    needed if your Windows has it (fxbox sends into loopback A, Serato
+    listens on loopback B).
 
 
 VERSION 3.8  (3 Dec 2026)  -  works with Serato open
