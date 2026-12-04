@@ -219,6 +219,88 @@
   .ovmsg { color: var(--dim); font-size: 13px; margin-top: 16px; min-height: 18px; }
   .ov.bad .ovmsg { color: #ffb3bf; }
 
+  /* ---- motion: light, GPU-only (transform / opacity), never touches MIDI ---- */
+  .btn { transition: border-color .15s, background .15s, transform .12s cubic-bezier(.3,.7,.4,1.4), box-shadow .15s; }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .btn:active { transform: translateY(0) scale(.96); box-shadow: none; transition-duration: .05s; }
+  .btn.go:hover { box-shadow: 0 4px 18px rgba(61,220,132,.35); }
+  .btn.stop:hover { box-shadow: 0 4px 18px rgba(255,61,90,.4); }
+  #power.stop { animation: live 2.4s ease-in-out infinite; }
+  @keyframes live { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,61,90,.0); } 50% { box-shadow: 0 0 0 6px rgba(255,61,90,.14); } }
+  .dot.on { animation: breathe 2s ease-in-out infinite; }
+  @keyframes breathe { 50% { box-shadow: 0 0 2px var(--green); opacity: .75; } }
+
+  .mode { position: relative; }
+  .mode button { position: relative; z-index: 1; transition: color .25s; }
+  .mode button.sel { background: none; }
+  .mode .ind { position: absolute; top: 4px; bottom: 4px; left: 4px; width: 0; border-radius: 9px; background: #2a2e36;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.04), 0 2px 10px rgba(0,0,0,.35);
+    transition: transform .35s cubic-bezier(.3,.8,.3,1.15), width .35s cubic-bezier(.3,.8,.3,1.15); }
+  .mode small { transition: color .25s; }
+
+  .card { animation: rise .5s cubic-bezier(.2,.8,.3,1) both; transition: border-color .2s; }
+  .card:hover { border-color: #2c3037; }
+  .col > :nth-child(2) { animation-delay: .06s; } .col > :nth-child(3) { animation-delay: .12s; }
+  .col > :nth-child(4) { animation-delay: .18s; } .col > :nth-child(5) { animation-delay: .24s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+  .status div { animation: slidein .35s cubic-bezier(.2,.8,.3,1) both; }
+  @keyframes slidein { from { opacity: 0; transform: translateX(-8px); } }
+  .log div.new { animation: logflash 1.2s ease-out; }
+  @keyframes logflash { from { background: rgba(74,168,255,.16); } }
+
+  .bpm span { display: inline-block; transform-origin: left bottom; }
+  .bpm.pulse span { animation: thump .32s cubic-bezier(.2,.8,.3,1); }
+  .bpm.pulse.one span { animation-name: thump1; }
+  @keyframes thump { 0% { transform: scale(1.04); text-shadow: 0 0 18px rgba(255,176,32,.45); } 100% { transform: scale(1); } }
+  @keyframes thump1 { 0% { transform: scale(1.08); text-shadow: 0 0 26px rgba(255,176,32,.7); } 100% { transform: scale(1); } }
+  .beats i { transition: background .08s, transform .2s cubic-bezier(.3,.8,.3,1.5); }
+  .beats i.on { transform: scale(1.3); }
+  .beats i.on:first-child { background: var(--red); box-shadow: 0 0 10px rgba(255,61,90,.7); }
+
+  .tpads div { transition: background .06s, box-shadow .25s, border-color .15s, transform .12s cubic-bezier(.3,.8,.3,1.5); position: relative; overflow: hidden; }
+  .tpads div:hover { transform: translateY(-1px); }
+  .tpads div.on { transform: scale(.95); transition-duration: .03s, .03s, .03s, .06s; }
+  .tpads div::after { content: ""; position: absolute; left: 50%; top: 50%; width: 140%; aspect-ratio: 1; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 60%); transform: translate(-50%,-50%) scale(0); opacity: 0; pointer-events: none; }
+  .tpads div.hit::after { animation: ripple .45s ease-out; }
+  @keyframes ripple { 0% { transform: translate(-50%,-50%) scale(.1); opacity: .9; } 100% { transform: translate(-50%,-50%) scale(1.1); opacity: 0; } }
+  .panicbtn { transition: background .15s, transform .1s; }
+  .panicbtn.on { transform: scale(.98); }
+  .flash.show { animation: shake .4s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes shake { 20%, 60% { transform: translateX(calc(-50% - 6px)); } 40%, 80% { transform: translateX(calc(-50% + 6px)); } }
+  body.panic .card { animation: panicflash .6s ease-out; }
+  @keyframes panicflash { from { border-color: var(--red); box-shadow: 0 0 0 1px rgba(255,61,90,.4); } }
+
+  .stem { transition: background .3s, border-color .3s, transform .2s; }
+  .stem:hover { transform: translateY(-1px); }
+  .stem::before { transition: background .3s, width .3s; }
+  .stem .st { transition: color .3s; display: inline-block; }
+  .stem.flip { animation: flip .5s cubic-bezier(.3,.8,.3,1.3); }
+  .stem.flip .st { animation: pop .45s cubic-bezier(.3,.8,.3,1.6); }
+  @keyframes flip { 0% { transform: scale(.94); } 60% { transform: scale(1.02); } 100% { transform: scale(1); } }
+  @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+  .stem.out::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(135deg, rgba(255,61,90,.07) 0 8px, transparent 8px 16px); animation: drift 3s linear infinite; background-size: 22.6px 22.6px; }
+  @keyframes drift { to { background-position: 22.6px 0; } }
+  .stem .lvl b { transition: width .2s cubic-bezier(.2,.8,.3,1), opacity .3s; }
+  .fxtag { transition: background .3s, color .3s, border-color .3s; }
+  .fxtag.here { animation: herepulse 1.8s ease-in-out infinite; }
+  @keyframes herepulse { 50% { box-shadow: 0 0 0 4px rgba(255,176,32,.18); } }
+  .fxon span { display: inline-block; animation: pop .3s cubic-bezier(.3,.8,.3,1.6); }
+  .tknobs input { transition: filter .15s; }
+  .tknobs input:active { filter: drop-shadow(0 0 6px rgba(255,176,32,.6)); }
+  .chk { transition: background .2s; border-radius: 8px; }
+  .chk .ic { transition: background .3s, color .3s, transform .3s cubic-bezier(.3,.8,.3,1.6); }
+  .chk.ok .ic { transform: scale(1.05); }
+  .chk.justok .ic { animation: pop .5s cubic-bezier(.3,.8,.3,1.8); }
+  .ov { animation: fadein .25s ease-out; }
+  .ovbox { animation: rise .4s cubic-bezier(.2,.8,.3,1); }
+  @keyframes fadein { from { opacity: 0; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+
   @media (max-width: 920px) {
     .grid { grid-template-columns: minmax(0, 1fr); }
     .lpd { grid-template-columns: minmax(0, 1fr); }
@@ -263,6 +345,7 @@
     <div class="state"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
     <div class="spacer"></div>
     <div class="mode" id="layout" title="Same as the LPD8's own NOTE / PROG CHNG / CC buttons">
+      <span class="ind" id="modeInd"></span>
       <button data-v="fx"><b>Effects</b><small>NOTE</small></button>
       <button data-v="stems"><b>Stems</b><small>PROG CHNG · CC</small></button>
     </div>
@@ -459,9 +542,14 @@ function renderDecks(s) {
     tag.classList.toggle("here", here);
     tag.textContent = here ? "effects on this deck" : `effects: touch K${d * 4 + 1}–K${d * 4 + 4}`;
     tag.classList.toggle("hidden", !s.running || s.layout !== "fx");
-    row.querySelector(".fxon").textContent = (fxOn[d] || []).join(" · ");
+    const fo = row.querySelector(".fxon"), ftxt = (fxOn[d] || []).join(" · ");
+    if (fo.dataset.t !== ftxt) { fo.dataset.t = ftxt;
+      fo.innerHTML = (fxOn[d] || []).map(x => `<span>${esc(x)}</span>`).join(" · "); }
     row.querySelectorAll(".stem").forEach((el, j) => {
       const out = !!(stems[d] || {})[el.dataset.st];
+      const key = d + el.dataset.st;
+      if (key in prevOut && prevOut[key] !== out) replay(el, "flip");
+      prevOut[key] = out;
       el.classList.toggle("out", out);
       el.querySelector(".st").textContent = out ? "OUT" : "ON";
       el.querySelector(".lvl b").style.width = Math.round((s.knobs[d * 4 + j] ?? 1) * 100) + "%";
@@ -475,8 +563,20 @@ function renderDecks(s) {
     "Showing what fxbox switched. To follow the GRV6 too, see Follows Serato's stems in Setup.";
 }
 
+function moveModeInd() {          // the highlight slides to the chosen mode
+  const b = $("layout").querySelector("button.sel"), ind = $("modeInd");
+  if (!b || !b.offsetWidth) return;
+  ind.style.width = b.offsetWidth + "px";
+  ind.style.transform = `translateX(${b.offsetLeft - 4}px)`;
+}
+addEventListener("resize", moveModeInd);
+const replay = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+let lastBeat = -1;
+const prevOut = {}, prevOk = {};
 function check(id, ok, text, todo = !ok) {
   const el = $(id);
+  if (prevOk[id] === false && ok) replay(el, "justok");
+  prevOk[id] = ok;
   el.className = "chk " + (ok ? "ok" : todo ? "todo" : "");
   el.querySelector(".ic").textContent = ok ? "✓" : todo ? "!" : "·";
   el.querySelector(".d").textContent = text;
@@ -499,6 +599,13 @@ function render() {
   $("bpm").textContent = s.running ? s.bpm.toFixed(1) : "—";
   const b = Math.floor(s.beat) % 4;
   [...$("beats").children].forEach((d, j) => d.classList.toggle("on", s.running && j === b));
+  const whole = Math.floor(s.beat);
+  if (s.running && whole !== lastBeat) {
+    lastBeat = whole;
+    const el = $("bpm").parentElement;
+    el.classList.toggle("one", b === 0);
+    replay(el, "pulse");
+  }
   const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
   let sync, sub;
   if (manual) { sync = "MANUAL"; sub = "your tapped or typed BPM · AUTO goes back to Serato"; }
@@ -518,7 +625,8 @@ function render() {
 
   // mode, decks, setup
   $("layout").classList.toggle("hidden", !ser);
-  [...$("layout").children].forEach(x => x.classList.toggle("sel", x.dataset.v === s.layout));
+  [...$("layout").querySelectorAll("button")].forEach(x => x.classList.toggle("sel", x.dataset.v === s.layout));
+  moveModeInd();
   $("decksCard").classList.toggle("hidden", !ser);
   $("seratoCard").classList.toggle("hidden", !ser); $("audioCard").classList.toggle("hidden", ser);
   document.querySelectorAll(".seg.engine button").forEach(x => x.classList.toggle("sel", x.dataset.v === s.engine));
@@ -562,14 +670,15 @@ function render() {
   if (m.log.length && logKey !== lastLogKey) {
     lastLogKey = logKey;
     $("log").innerHTML = m.log.map(e =>
-      `<div><span class="t">${fmtTime(e.t)}</span><span class="src ${esc(e.src)}">${esc(e.src)}</span><span>${esc(e.msg)}</span></div>`).join("");
+      `<div${e === m.log[0] && lastLogKey ? ' class="new"' : ""}><span class="t">${fmtTime(e.t)}</span><span class="src ${esc(e.src)}">${esc(e.src)}</span><span>${esc(e.msg)}</span></div>`).join("");
   }
 
   syncTestPad(s);
 
   // PANIC flash
   if (s.panic_at && s.panic_at !== lastPanic) {
-    if (lastPanic !== null) { $("flash").classList.add("show"); setTimeout(() => $("flash").classList.remove("show"), 1400); }
+    if (lastPanic !== null) { $("flash").classList.add("show"); replay(document.body, "panic");
+      setTimeout(() => { $("flash").classList.remove("show"); document.body.classList.remove("panic"); }, 1400); }
     lastPanic = s.panic_at;
   } else if (lastPanic === null) lastPanic = s.panic_at || 0;
 }
@@ -661,6 +770,7 @@ function tPress(i, on) {
   if (on === tHeld.has(i)) return;
   on ? tHeld.add(i) : tHeld.delete(i);
   tPadEls[i].classList.toggle("on", on);
+  if (on) replay(tPadEls[i], "hit");
   // send what the real LPD8 sends in the current mode (NOTE / PROG CHNG)
   if (S && S.engine === "serato" && S.layout === "stems") { if (on) sendMidi({type: "program_change", program: CFG.padProgs[i]}); }
   else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
@@ -694,7 +804,9 @@ function syncTestPad(s) {                  // follow the real LPD8 too
       el.classList.toggle("out", !!(stems[side === "L" ? 0 : 1] || {})[st]); }
     else el.classList.remove("out");
     el.style.setProperty("--c", c || "var(--red)");
-    el.classList.toggle("on", tHeld.has(i) || (!stemMode && held.has(nm)));
+    const isOn = tHeld.has(i) || (!stemMode && held.has(nm));
+    if (isOn && !el.classList.contains("on")) replay(el, "hit");     // a hit on the real LPD8
+    el.classList.toggle("on", isOn);
   });
 }
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range";

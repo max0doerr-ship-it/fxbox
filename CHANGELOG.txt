@@ -18,6 +18,20 @@ new screen.)
     "Updated" with the new version number. If something goes wrong it
     says what, in plain words.
   - The start-up screen has the same animated pads.
+  - Smoother, more polished hub:
+      - Pads squash and flash with a ripple when hit (on the LPD8 or the
+        test pad).
+      - The Effects / Stems switch slides between the two modes.
+      - The BPM thumps on every beat, harder on the 1, and the beat dots
+        bounce (the 1 is red).
+      - Stems pop when they go OUT or come back, and an OUT stem gets
+        moving red stripes.
+      - "Effects on this deck" pulses, and new effects pop in.
+      - Cards fade in when the hub opens. Buttons lift on hover and press
+        in when clicked. Stop glows while fxbox drives Serato. PANIC shakes
+        the screen. Setup ticks pop when a step gets done.
+    All of it is plain CSS animation in the window, so it never touches the
+    MIDI timing, and it turns off if Windows is set to reduce animations.
 
 
 VERSION 4.1  (4 Dec 2026)  -  stem pads, mode buttons, own MIDI cable
