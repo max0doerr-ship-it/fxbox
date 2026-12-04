@@ -390,6 +390,20 @@ def test_serato_preset():
     assert se.message_for(0, "ROLL2", False) == [("note_on", 13, 12, 0)]
 
 
+def test_stops_following_bad_lights():
+    """If Serato's light doesn't track fxbox's own presses (e.g. it always
+    sends the same value), fxbox stops following it instead of flipping."""
+    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    b = se.Brain(c, [].append, se.Clock(), layout="stems")
+    hit = lambda i: fx.handle_midi(c, "control_change", control=fx.PAD_CCS[i], value=127)
+    for _ in range(4):
+        hit(6); b.tick()
+        b.heard(0, "STEM BASS", True)              # always "lit", out or in
+    assert b.following() == "off", b.following()
+    assert not b.heard(1, "STEM DRUMS", False)     # ignored from now on
+    assert (1, "STEM DRUMS") not in b.state
+
+
 def test_serato_knobs_split():
     """K1-K4 = deck 1 stem levels, K5-K8 = deck 2, vocals/melody/bass/drums."""
     c, b, out = brain()

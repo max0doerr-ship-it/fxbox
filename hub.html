@@ -570,6 +570,7 @@ function renderDecks(s) {
   $("followDot").className = "dot " + (f === "yes" ? "on" : "");
   setText($("followText"), !s.running ? "Press Start to drive Serato." :
     f === "yes" ? "Following Serato: stems you switch on the GRV6 show here too." :
+    f === "off" ? "Serato's stem lights didn't match what fxbox did, so fxbox stopped following them. Showing what fxbox switched." :
     f === "learning" ? "Serato is talking back. Switch any stem on the LPD8 twice and fxbox follows the GRV6 from then on." :
     "Showing what fxbox switched. To follow the GRV6 too, see Follows Serato's stems in Setup.");
 }
@@ -659,7 +660,7 @@ function render() {
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
     const f = s.following || "no";
     check("ckFollow", f === "yes", f === "yes" ? "GRV6 stem changes show up here" :
-      f === "learning" ? "switch a stem on the LPD8 twice to finish" : "tick Enable output lighting in Serato's Setup > MIDI", false);
+      f === "learning" ? "switch a stem on the LPD8 twice to finish" : f === "off" ? "Serato's lights didn't match, so it's off for now" : "tick Enable output lighting in Serato's Setup > MIDI", false);
     const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
     setText($("setupSub"), done ? "ready to play" : "a few things left");
     const st = s.setup;

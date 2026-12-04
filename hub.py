@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.5"
+VERSION = "4.6"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -578,6 +578,9 @@ class Hub:
 
     def _from_serato(self, data):
         """Serato lit or unlit a mapped button on fxbox's port."""
+        self.heard_count = getattr(self, "heard_count", 0) + 1
+        if self.heard_count <= 60:         # for fixing things: what Serato sends back
+            log.info("from Serato: %s", " ".join(f"{b:02X}" for b in data))
         hit = se.heard_from_serato(data)
         b = self.brain
         if hit and b is not None:

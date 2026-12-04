@@ -248,6 +248,7 @@ class Brain:
         self.expect = {}                 # (deck, key) -> (out, time) after fxbox flips a stem
         self.learn_votes = []
         self.heard_at = 0.0              # last time Serato said anything
+        self.untrusted = False           # ... too often: don't follow it
 
     # ---- sending --------------------------------------------------------------
     def _emit(self, deck, key, on=True, value=None):
@@ -407,18 +408,28 @@ class Brain:
             if exp is not None and now - exp[1] < 1.0:
                 # the answer to fxbox's own press: learn which way round
                 vote = lit == exp[0]
-                self.learn_votes = (self.learn_votes + [vote])[-2:]
-                if (len(self.learn_votes) == 2 and self.learn_votes[0] == vote
-                        and self.lit_means_out != vote):
-                    self.lit_means_out = vote
+                self.learn_votes = (self.learn_votes + [vote])[-4:]
+                v = self.learn_votes
+                if len(v) >= 4 and len(set(v)) > 1 and v[-1] != v[-2]:
+                    # Serato's light flips between agreeing and disagreeing
+                    # with fxbox's own presses: it can't be trusted, so stop
+                    # following it rather than switch stems the wrong way
+                    if not self.untrusted:
+                        self.untrusted = True
+                        self.lit_means_out = None
+                        fx_log("Serato's stem lights don't match fxbox's presses, "
+                               "so fxbox stopped following them")
+                elif not self.untrusted and len(v) >= 2 and v[-1] == v[-2] \
+                        and self.lit_means_out != vote:
+                    self.lit_means_out = vote          # learned (or relearned)
                     if self.on_learn:
                         try:
                             self.on_learn(vote)
                         except Exception:
                             pass
                 return False
-            if self.lit_means_out is None:
-                return False                 # can't tell yet which way round
+            if self.lit_means_out is None or self.untrusted:
+                return False                 # can't tell (yet) which way round
             out = lit == self.lit_means_out
             if out == (dk in self.state):
                 return False
@@ -442,6 +453,8 @@ class Brain:
     def following(self):
         """'yes' once fxbox follows Serato's stem buttons, 'learning' while it
         hears Serato but hasn't learned the light yet, else 'no'."""
+        if self.untrusted:
+            return "off"
         if self.lit_means_out is not None and self.heard_at:
             return "yes"
         return "learning" if self.heard_at else "no"

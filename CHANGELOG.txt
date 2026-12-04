@@ -3,6 +3,15 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.6  (4 Dec 2026)  -  steadier stem sync with Serato
+-------------------------------------------------------------
+  - fxbox was flipping its idea of what Serato's stem lights mean on
+    every press. Now it learns once, and if Serato's lights keep
+    disagreeing with fxbox's own presses, it stops following them
+    (Setup shows "off") instead of showing stems the wrong way round.
+  - fxbox.log now lists the first messages Serato sends back, to help
+    sort out any stem-light trouble.
+
 VERSION 4.5  (4 Dec 2026)  -  one-click Serato preset, no spinner
 ------------------------------------------------------------------
   - No more mapping by hand. Press Install next to "Serato preset" in
