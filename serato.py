@@ -36,6 +36,7 @@ LOOPS = {"LOOP 1": 1, "LOOP 2": 2, "LOOP 4": 4, "LOOP 8": 8}
 # everything a pad can do in the effects layout, in the order the hub lists them
 ACTIONS = ["ECHO", "REVERB", "ROLL", "SNARE ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8",
            "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
+STEM_WAIT = 0.06             # s: a stem pad going dark waits this long (mode-switch burst)
 TAP_TIME = 0.25         # LOOP pads: shorter than this = tap (loop stays on)
 GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
 SNARE_RATES = [1/2, 1/4, 1/8, 1/16, 1/32]   # SNARE ROLL speed, picked by the pad's own knob
@@ -263,6 +264,7 @@ class Brain:
         self.untrusted = False           # ... too often: don't follow it
         self.loop_latched = None         # LOOP pad tapped: that loop stays on
         self.loop_press = {}             # LOOP pad name -> (press counter, time, was latched)
+        self.stem_back = []              # (pad, time): stem pads gone dark, waiting
         self.snare_step = None           # SNARE ROLL: last grid step it played
 
     # ---- sending --------------------------------------------------------------
@@ -404,7 +406,11 @@ class Brain:
                     flips.append(int(ev[4:]))
                 elif ev.startswith("stem"):              # lit pad: stem out / back
                     i, lit = ev[4:].split("=")
-                    flips.append((int(i), lit == "1"))
+                    if lit == "1":
+                        flips.append((int(i), True))
+                    else:                                # wait: maybe a mode switch
+                        self.stem_back.append((int(i), t))
+            flips += self._stems_back()
             if self.c.panic_at != self.panic_seen:     # PANIC: every stem back, loops off
                 self.panic_seen = self.c.panic_at
                 self.latched.clear()
@@ -523,6 +529,23 @@ class Brain:
             return "yes"
         return "learning" if self.heard_at else "no"
 
+    def _stems_back(self):
+        """Lit pads going dark bring stems back, but leaving CC mode on the
+        LPD8 lets go of every pad at once: that burst must not touch stems.
+        Each 'back' waits STEM_WAIT; four or more pads at once are dropped."""
+        if not self.stem_back:
+            return []
+        now = time.monotonic()
+        first = self.stem_back[0][1]
+        if len({i for i, _ in self.stem_back}) >= 4:
+            self.stem_back.clear()               # mode switch: ignore it
+            return []
+        if now - first < STEM_WAIT:
+            return []
+        out = [(i, False) for i, _ in self.stem_back]
+        self.stem_back.clear()
+        return out
+
     def poke(self):
         """A pad or knob changed: tick straight away instead of waiting."""
         self.wake.set()
@@ -530,7 +553,7 @@ class Brain:
     def busy(self):
         """Something is timed (BUILD's roll, ECHO OUT waiting for the beat)."""
         held = self.c.snapshot()
-        return bool(self.started) or "SNARE ROLL" in held or \
+        return bool(self.started) or bool(self.stem_back) or "SNARE ROLL" in held or \
             any(n in held for n in LOOPS)
 
     def run(self):

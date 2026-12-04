@@ -464,10 +464,9 @@ class Hub:
         self.heard_count = getattr(self, "heard_count", 0) + 1
         if self.heard_count <= 60:         # for fixing things: what Serato sends back
             log.info("from Serato: %s", " ".join(f"{b:02X}" for b in data))
-        hit = se.heard_from_serato(data)
-        b = self.brain
-        if hit and b is not None:
-            b.heard(*hit)
+        # 4.8: fxbox no longer follows Serato's stem lights. It could learn
+        # them the wrong way round, then think every stem was out and switch
+        # them all off when you left CC mode.
 
     def _learned_light(self, lit_means_out):
         self.settings["stem_light"] = "out" if lit_means_out else "in"
@@ -526,9 +525,6 @@ class Hub:
         clock = se.Clock(self.link, self.settings.get("manual_bpm", fx.DEFAULT_BPM))
         self.brain = se.Brain(self.controls, self._send, clock,
                               layout=self.settings.get("layout", "fx"))
-        light = self.settings.get("stem_light", "")
-        self.brain.lit_means_out = {"out": True, "in": False}.get(light)
-        self.brain.on_learn = self._learned_light
         self._apply_sync()
         self.brain.run()
         self.running = True

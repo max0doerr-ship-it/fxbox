@@ -382,7 +382,6 @@
       <section class="card" id="decksCard">
         <h2>Decks <small id="decksSub">what Serato is playing, stem by stem</small></h2>
         <div id="decks"></div>
-        <div class="follow"><span class="dot" id="followDot"></span><span id="followText"></span></div>
       </section>
 
       <section class="card" id="testCard">
@@ -425,7 +424,6 @@
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
-          <div class="chk" id="ckFollow"><span class="ic"></span><div><div class="t">Follows Serato's stems</div><div class="d"></div></div><div class="a"></div></div>
         </div>
         <details class="how" id="how">
           <summary>Set up Serato (once, 1 minute)</summary>
@@ -547,13 +545,6 @@ function renderDecks(s) {
       el.querySelector(".lvl b").style.width = Math.round((s.knobs[d * 4 + j] ?? 1) * 100) + "%";
     });
   });
-  const f = s.following || "no";
-  $("followDot").className = "dot " + (f === "yes" ? "on" : "");
-  setText($("followText"), !s.running ? "Press Start to drive Serato." :
-    f === "yes" ? "Following Serato: stems you switch on the GRV6 show here too." :
-    f === "off" ? "Serato's stem lights didn't match what fxbox did, so fxbox stopped following them. Showing what fxbox switched." :
-    f === "learning" ? "Serato is talking back. Switch any stem on the LPD8 twice and fxbox follows the GRV6 from then on." :
-    "Showing what fxbox switched. To follow the GRV6 too, see Follows Serato's stems in Setup.");
 }
 
 function moveModeInd() {          // the highlight slides to the chosen mode
@@ -635,9 +626,6 @@ function render() {
     setText($("preset"), mapped ? "Again" : "Install");
     $("preset").classList.toggle("go", !mapped);
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
-    const f = s.following || "no";
-    check("ckFollow", f === "yes", f === "yes" ? "GRV6 stem changes show up here" :
-      f === "learning" ? "switch a stem on the LPD8 twice to finish" : f === "off" ? "Serato's lights didn't match, so it's off for now" : "tick Enable output lighting in Serato's Setup > MIDI", false);
     const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
     setText($("setupSub"), done ? "ready to play" : "a few things left");
     if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;

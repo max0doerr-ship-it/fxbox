@@ -16,6 +16,11 @@ VERSION 4.8  (4 Dec 2026)  -  NOTE / CC switch the screen, no more lag
   - Removed the "What's happening" box. It redrew on every knob turn and
     made the screen and knobs lag. fxbox no longer keeps a list of knob
     messages at all.
+  - Fixed: leaving CC mode on the LPD8 switched stems off. The LPD8 lets
+    go of all its pads when you switch, and fxbox now ignores that.
+  - Fixed: stem pads could work backwards. fxbox no longer tries to read
+    Serato's stem lights (it could learn them the wrong way round). It
+    keeps track of the stems it switched itself.
   - LPD8 colours back to off-first (4.6 swapped them the wrong way).
     Press Set up for pad lights once more after updating.
   - Set up for pad lights tries every LPD8 port, and when it can't send it
