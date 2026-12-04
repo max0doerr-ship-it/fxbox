@@ -234,7 +234,8 @@
             <button data-v="fx" title="LPD8 NOTE button">Effects</button>
             <button data-v="stems" title="LPD8 PROG CHNG button: hit = stem off/on">Stems</button>
           </div></div>
-        <div class="note" style="margin:-4px 0 10px">Or use the LPD8's own buttons: <b>NOTE</b> = effects, <b>PROG CHNG</b> or <b>CC</b> = stems (hit = out, hit again = back). Top row = deck 1, bottom row = deck 2.</div>
+        <div class="links tight" style="margin:-2px 0 8px"><button class="btn" id="lights">Set up LPD8 lights</button></div>
+        <div class="note" style="margin:-4px 0 10px"><b>Lit stem pads:</b> press Set up LPD8 lights once, then <b>PROGRAM + pad 2</b> on the LPD8 for the stem pads (a pad stays red while its stem is out) and <b>PROGRAM + pad 1</b> for the effect pads. Or use the LPD8's own buttons: <b>NOTE</b> = effects, <b>PROG CHNG</b> or <b>CC</b> = stems (hit = out, hit again = back). Top row = deck 1, bottom row = deck 2.</div>
         <div class="row"><label>To Serato via</label><div><b id="portName">—</b><div class="note" id="portNote"></div>
           <button class="btn go hidden" id="installCable" style="margin-top:8px">Install MIDI cable</button></div></div>
         <div id="mapIdle">
@@ -499,6 +500,7 @@ const setupAct = async (action, extra = {}) => {
   render();
 };
 $("installCable").onclick = () => act("/api/install_cable");
+$("lights").onclick = () => act("/api/lpd8_lights");
 $("layout").onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {layout: v}); };
 $("map1").onclick = () => setupAct("start", {deck: 1});
 $("map2").onclick = () => setupAct("start", {deck: 2});

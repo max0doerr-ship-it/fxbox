@@ -325,6 +325,34 @@ def test_serato_knobs_split():
     assert ("control_change", 13, 12, 25) in out and ("control_change", 14, 13, 76) in out, out
     assert b.deck == 1                             # last touched: deck 2
 
+def test_lpd8_lights():
+    """fxbox writes LPD8 programs in the Akai editor's exact format, and on
+    program 2 (toggle pads) the stem follows the pad's light."""
+    import lpd8
+    factory = lpd8.program_sysex(1, lpd8.P1_NOTES, lpd8.P1_CCS, lpd8.P1_PROGS,
+                                 [(255, 0, 0)] * 8, [(0, 0, 255)] * 8, False)
+    assert factory[:16] == [0x47, 0x7F, 0x4C, 0x01, 0x01, 0x29, 1, 0, 0, 1, 0,
+                            0x24, 0x0C, 0x00, 0x09, 0x01] and len(factory) == 171
+    assert (lpd8.P2_NOTES, lpd8.P2_CCS, lpd8.P2_PROGS, lpd8.P1_CCS) == \
+        (fx.LIT_NOTES, fx.LIT_CCS, fx.LIT_PROGS, fx.PAD_CCS)
+    for data in lpd8.fxbox_programs():
+        assert len(data) == 171 and all(0 <= b <= 127 for b in data)
+    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    b = se.Brain(c, [].append, se.Clock(), layout="stems")
+    assert fx.pad_mode("note_on", note=lpd8.P2_NOTES[2]) == "lit"
+    fx.handle_midi(c, "note_on", note=lpd8.P2_NOTES[2], velocity=100)   # R BASS lit
+    b.tick()
+    assert set(b.state) == {(1, "STEM BASS")}, b.state
+    c.panic()                                      # fxbox brings it back, pad still lit
+    b.tick()
+    fx.handle_midi(c, "note_off", note=lpd8.P2_NOTES[2])                # hit: light off
+    b.tick()
+    assert not b.state                             # stays in, light and stem agree
+    fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[7], value=127)
+    b.tick()
+    assert set(b.state) == {(0, "STEM DRUMS")}, b.state
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 
 

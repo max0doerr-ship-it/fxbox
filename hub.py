@@ -293,7 +293,7 @@ class Midi:
         # the LPD8's NOTE / PROG CHNG / CC buttons pick the layout in Serato mode
         mode = fx.pad_mode(kind, note=note, control=control, program=program)
         if mode and self.hub.serato_mode and not (self.hub.setup and self.hub.setup.active):
-            self.hub.set_layout({"note": "fx", "prog": "stems", "cc": "stems"}[mode])
+            self.hub.set_layout({"note": "fx", "prog": "stems", "cc": "stems", "lit": "stems"}[mode])
         setup = self.hub.setup
         if setup is not None and setup.active and kind in ("note_on", "note_off") \
                 and note in fx.PADS:
@@ -1232,6 +1232,11 @@ def make_handler(hub, shutdown):
                     hub.tap()
                 elif p == "/api/install_cable":
                     hub.install_cable()
+                elif p == "/api/lpd8_lights":
+                    import lpd8
+                    ok, msg = lpd8.write_programs(hub.settings["midi_name"])
+                    log.info("LPD8 lights: %s", msg)
+                    hub.cable_msg = {"level": "ok" if ok else "error", "text": msg}
                 elif p == "/api/setup":
                     hub.setup_action(data)
                 elif p == "/api/rescan":

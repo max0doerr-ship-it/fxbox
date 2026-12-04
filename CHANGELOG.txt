@@ -19,6 +19,12 @@ Press Stop, then Update in fxbox.
     melody, bass, drums.
   - The effect pads work on the deck you last touched (a stem knob or a
     stem pad). ROLL is a 1/4-beat roll and BUILD lasts 8 bars.
+  - Stems are toggles in both PROG CHNG and CC mode.
+  - Pad lights: "Set up LPD8 lights" in the hub writes two programs to
+    the LPD8 once. PROGRAM + pad 2 = stem pads in the LPD8's own toggle
+    mode, coloured by stem and RED while that stem is out. PROGRAM + pad 1
+    = the effect pads. (It overwrites programs 1 and 2 on the LPD8.)
+  - Fix: the LPD8 MK2's pads send CC 12-19 in CC mode (not 16-23).
   - Pad 8 is now DRUMS ONLY (vocals, melody and bass out while held).
   - fxbox makes its own "fxbox" MIDI port to Serato. Press "Install MIDI
     cable" once in the hub (Windows asks for permission once). You never

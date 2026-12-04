@@ -56,8 +56,13 @@ KNOBS = [70, 71, 72, 73, 74, 75, 76, 77]
 KNOBS_ALT = [1, 2, 3, 4, 5, 6, 7, 8]
 # The LPD8's CC and PROG CHNG buttons make the pads send these instead of
 # notes (Serato mode uses that to switch the pads to the stems layout)
-PAD_CCS = [16, 17, 18, 19, 20, 21, 22, 23]
+PAD_CCS = [12, 13, 14, 15, 16, 17, 18, 19]        # LPD8 MK2 factory numbers
 PAD_PROGS = [0, 1, 2, 3, 4, 5, 6, 7]
+# LPD8 program 2 as fxbox writes it (lpd8.py): stem pads in toggle mode, so
+# each pad stays lit while its stem is out. Every mode sends its own numbers.
+LIT_NOTES = [48, 49, 50, 51, 52, 53, 54, 55]
+LIT_CCS = [20, 21, 22, 23, 24, 25, 26, 27]
+LIT_PROGS = [8, 9, 10, 11, 12, 13, 14, 15]
 
 # One fixed layout, so you can play it blind while Serato has focus.
 # Pads 1-4 are the bottom row, 5-8 the top row, like the real LPD8.
@@ -1345,6 +1350,10 @@ def pad_mode(kind, note=None, control=None, program=None):
         return "cc"
     if kind == "program_change" and program in PAD_PROGS:
         return "prog"
+    if (kind in ("note_on", "note_off") and note in LIT_NOTES) or \
+            (kind == "control_change" and control in LIT_CCS) or \
+            (kind == "program_change" and program in LIT_PROGS):
+        return "lit"
     return None
 
 
@@ -1362,6 +1371,15 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
     elif kind == "control_change" and control in PAD_CCS:
         if value > 0:                       # CC pads: a hit flips, like PROG CHNG
             controls.push(f"flip{PAD_CCS.index(control)}")
+    # LPD8 program 2 (toggle pads): the pad says whether it's lit, and the
+    # stem follows it, so the light always matches
+    elif kind in ("note_on", "note_off") and note in LIT_NOTES:
+        lit = kind == "note_on" and velocity > 0
+        controls.push(f"stem{LIT_NOTES.index(note)}={int(lit)}")
+    elif kind == "control_change" and control in LIT_CCS:
+        controls.push(f"stem{LIT_CCS.index(control)}={int(value > 0)}")
+    elif kind == "program_change" and program in LIT_PROGS:
+        controls.push(f"flip{LIT_PROGS.index(program)}")
     elif kind == "control_change":
         if control in KNOBS:
             controls.knob(KNOBS.index(control), value / 127)

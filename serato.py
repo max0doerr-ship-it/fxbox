@@ -292,8 +292,12 @@ class Brain:
 
     def want_stems(self, flips=()):
         """Stems layout (PROG CHNG or CC): each hit flips one stem."""
-        for i in flips:                       # PROG CHNG hits (no release)
-            self.latched ^= {stem_pad(STEM_PADS[i])}
+        for f in flips:
+            if isinstance(f, tuple):          # LPD8 program 2: set to what the light shows
+                dk = stem_pad(STEM_PADS[f[0]])
+                self.latched = self.latched | {dk} if f[1] else self.latched - {dk}
+            else:                             # PROG CHNG / CC hit: flip
+                self.latched ^= {stem_pad(STEM_PADS[f])}
         return set(self.latched), {}
 
     def tick(self, now=None):
@@ -305,6 +309,9 @@ class Brain:
                     self.clock.tap(now - max(0.0, time.monotonic() - t))
                 elif ev.startswith("flip"):
                     flips.append(int(ev[4:]))
+                elif ev.startswith("stem"):              # lit pad: stem out / back
+                    i, lit = ev[4:].split("=")
+                    flips.append((int(i), lit == "1"))
             if self.c.panic_at != self.panic_seen:     # PANIC: every stem back
                 self.panic_seen = self.c.panic_at
                 self.latched.clear()
@@ -315,7 +322,8 @@ class Brain:
                 if k[i] != self.knob_last[i]:
                     self.deck = i // 4
             if flips:
-                self.deck = stem_pad(STEM_PADS[flips[-1]])[0]
+                f = flips[-1]
+                self.deck = stem_pad(STEM_PADS[f[0] if isinstance(f, tuple) else f])[0]
             held_stems = [n for n in self.c.snapshot() if n in STEM_PADS]
             if held_stems:
                 self.deck = stem_pad(held_stems[-1])[0]

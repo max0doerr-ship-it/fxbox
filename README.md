@@ -56,6 +56,8 @@ The LPD8's own **NOTE / PROG CHNG / CC** buttons pick what the pads do (they lig
 - **NOTE: effects** (below).
 - **PROG CHNG or CC: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
 
+**Lit stem pads:** press **Set up LPD8 lights** in the hub once. fxbox writes two programs to the LPD8 (the same thing Akai's editor does). Then **PROGRAM + pad 2** on the LPD8 gives you the stem pads, coloured by stem (vocals blue, melody green, bass orange, drums purple) and **red while that stem is out**. **PROGRAM + pad 1** goes back to the effect pads. The LPD8 can't take light changes from a computer while you play, so the lights come from its own toggle mode: after PANIC a red pad stays red until you hit it.
+
 Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode. The effect pads work on the deck you last touched (a stem knob or stem pad), deck 1 to start with.
 
 **Effect pads (NOTE, hold):**
@@ -105,7 +107,7 @@ fxbox is set up for the LPD8 MK2 on its default program 1, with the pads in **NO
 
 If pads or knobs don't respond, run `python fxbox.py --monitor`, press them, and put the numbers you see into the `PADS` and `KNOBS` lists at the top of `fxbox.py`. The real pad and the on-screen pad work at the same time. An original LPD8 (MK1) works too: its knob numbers (CC 1–8) are also accepted.
 
-Pad lights: the MK2's stock firmware doesn't let a computer light its pads, so fxbox can't show effects on the pads. The pads still light up when you hit them. You can pick each pad's colours in Akai's free LPD8 MK2 editor.
+Pad lights: the MK2 doesn't let a computer light single pads while you play. fxbox's **Set up LPD8 lights** button writes programs 1 and 2 instead (program 1 effect pads, program 2 lit stem toggles). It overwrites whatever was in programs 1 and 2.
 
 ## Testing without a sound card
 
