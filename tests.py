@@ -445,9 +445,9 @@ def test_lpd8_lights():
     import lpd8
     factory = lpd8.program_sysex(1, lpd8.P1_NOTES, lpd8.P1_CCS, lpd8.P1_PROGS,
                                  [(255, 0, 0)] * 8, [(0, 0, 255)] * 8, False)
-    assert factory[:16] == [0x47, 0x7F, 0x4C, 0x01, 0x01, 0x29, 1, 0, 0, 1, 0,
-                            0x24, 0x0C, 0x00, 0x09, 0x00] and len(factory) == 171
-    assert factory[15:21] == [0, 0, 0, 0, 1, 127]      # "on" colour (blue) comes first
+    assert factory[:15] == [0x47, 0x7F, 0x4C, 0x01, 0x01, 0x29, 1, 0, 0, 1, 0,
+                            0x24, 0x0C, 0x00, 0x09] and len(factory) == 171
+    assert factory[15:21] == [1, 127, 0, 0, 0, 0]      # "off" colour (red) comes first
     assert (lpd8.P2_NOTES, lpd8.P2_CCS, lpd8.P2_PROGS, lpd8.P1_CCS) == \
         (fx.LIT_NOTES, fx.LIT_CCS, fx.LIT_PROGS, fx.PAD_CCS)
     for data in lpd8.fxbox_programs():

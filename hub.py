@@ -939,9 +939,9 @@ def make_handler(hub, shutdown):
                     ok, msg = lpd8.write_programs(hub.settings["midi_name"],
                                                   hub.settings.get("colours"))
                     log.info("LPD8 lights: %s", msg)
-                    hub.say("ok" if ok else "error", msg)
-                    if ok and hub.settings.get("lights_done") != 2:
-                        hub.settings["lights_done"] = 2    # 2 = colours the right way round (4.6)
+                    hub.say("ok" if ok else "error", msg, seconds=60)
+                    if ok and hub.settings.get("lights_done") != 3:
+                        hub.settings["lights_done"] = 3    # 3 = colours off-first again (4.8)
                         save_settings(hub.settings)
                 elif p == "/api/serato_preset":
                     import serato_preset

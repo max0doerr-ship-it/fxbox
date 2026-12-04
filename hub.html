@@ -623,7 +623,7 @@ function render() {
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
-    const lit = s.settings.lights_done === 2;
+    const lit = s.settings.lights_done === 3;
     check("ckLights", lit, lit ?
       "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" :
       s.settings.lights_done ? "press Set up again: the colours were the wrong way round" : "once: lets the stem pads stay lit", !!s.settings.lights_done);

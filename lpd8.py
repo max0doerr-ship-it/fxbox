@@ -15,9 +15,9 @@ Switch between them on the LPD8 with PROGRAM + pad 1 or pad 2.
 SysEx layout from the Akai editor (captured by github.com/stephensrmmartin/lpd8mk2):
   F0 47 7F 4C 01 01 29 <program 1-4>
      <global channel-1> <pressure 0> <full level: 0 = on, 1 = off> <toggle 0/1>
-     8 x pad:  note, cc, program change, channel-1, on RGB, off RGB
-               (on before off: Max's LPD8 showed the colours the wrong way
-               round with off first)
+     8 x pad:  note, cc, program change, channel-1, off RGB, on RGB
+               (off first, as in lpd8mk2's config: pad_off_color then
+               pad_on_color. 4.6 swapped this by mistake.)
                (each colour value 0-255 as two bytes: value // 128, value % 128)
      8 x knob: cc, channel-1 (16 = global), min, max
   F7
@@ -60,7 +60,7 @@ def program_sysex(program, notes, ccs, progs, rest, hit, toggle):
     data = [0x47, 0x7F, 0x4C, 0x01, 0x01, 0x29, program,
             0, 0, 1, 1 if toggle else 0]
     for i in range(8):
-        data += [notes[i], ccs[i], progs[i], PAD_CHANNEL - 1] + _rgb(hit[i]) + _rgb(rest[i])
+        data += [notes[i], ccs[i], progs[i], PAD_CHANNEL - 1] + _rgb(rest[i]) + _rgb(hit[i])
     for cc in KNOB_CCS:
         data += [cc, 16, 0, 127]
     assert all(0 <= b <= 127 for b in data)
@@ -110,17 +110,27 @@ def write_programs(name_filter="LPD8", colours=None):
     """Send fxbox's two programs to the LPD8. Returns (ok, plain message)."""
     try:
         import mido
-        names = [n for n in mido.get_output_names() if name_filter.lower() in n.lower()]
+        every = mido.get_output_names()
     except Exception as e:
         return False, f"Can't read MIDI devices: {e}"
+    names = [n for n in every if name_filter.lower() in n.lower()] or \
+            [n for n in every if "lpd8" in n.lower()]
     if not names:
-        return False, "LPD8 not found. Plug it in and try again."
-    try:
-        with mido.open_output(names[0]) as out:
-            for data in fxbox_programs(colours):
-                out.send(mido.Message("sysex", data=data))
-                time.sleep(0.3)           # let it save before the next one
-    except Exception as e:
-        return False, f"Couldn't write to the LPD8: {e}"
+        return False, ("LPD8 not found to send lights to. Plug it in and try again. "
+                       f"(MIDI outputs seen: {', '.join(every) or 'none'})")
+    errors = []
+    for name in names:
+        try:
+            with mido.open_output(name) as out:
+                for data in fxbox_programs(colours):
+                    out.send(mido.Message("sysex", data=data))
+                    time.sleep(0.3)       # let it save before the next one
+            break
+        except Exception as e:
+            errors.append(f"{name}: {e}")
+    else:
+        return False, ("Couldn't send to the LPD8. Another app (usually Serato) has it "
+                       "open. Close Serato, press Set up again, then reopen Serato. "
+                       f"(Details: {'; '.join(errors)})")
     return True, ("LPD8 lights set up. On the LPD8 press PROGRAM + pad 2 for the stem "
                   "pads (red while a stem is out) and PROGRAM + pad 1 for the effect pads.")
