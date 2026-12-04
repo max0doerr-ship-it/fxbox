@@ -186,7 +186,8 @@ class Controls:
                     return
                 name = self.pad_names[i]
                 self.owners[key] = name
-                down = {idx for (_, idx), nm in self.owners.items()}
+                # lit (toggle) pads stay "down" until hit again: they can't make PANIC
+                down = {idx for (src, idx), nm in self.owners.items() if not src.endswith(" lit")}
                 if i in PANIC_COMBO and all(p in down for p in PANIC_COMBO):
                     self._panic_locked()
                     return
@@ -1402,7 +1403,7 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
     # while its pad is lit. CC: the stem follows the pad, so the light matches.
     elif kind in ("note_on", "note_off") and note in LIT_NOTES:
         lit = kind == "note_on" and velocity > 0
-        controls.pad(place(LIT_NOTES.index(note)), lit, source=source)
+        controls.pad(place(LIT_NOTES.index(note)), lit, source=source + " lit")
     elif kind == "control_change" and control in LIT_CCS:
         controls.push(f"stem{place(LIT_CCS.index(control))}={int(value > 0)}")
     elif kind == "control_change":

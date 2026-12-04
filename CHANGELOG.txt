@@ -3,6 +3,17 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.8  (4 Dec 2026)  -  NOTE / CC switch the screen
+---------------------------------------------------------
+  - On the lit-pads program, pressing CC or NOTE on the LPD8 now switches
+    the screen straight away. (The LPD8 lets go of all its lit pads when
+    you switch, and fxbox reads that.) On program 1 the screen still
+    switches on your next pad hit.
+  - Fixed: the screen flipped back to effects when the LPD8 let go of
+    its pads, so CC never seemed to stick.
+  - Fixed: on the lit-pads program, a pad left lit (on) plus pad 8 set
+    off PANIC by accident.
+
 VERSION 4.7  (4 Dec 2026)  -  loop pads, snare roll, Customize
 --------------------------------------------------------------
   - New effect pads: pads 5-8 are loops of 1, 2, 4 and 8 beats. Tap one

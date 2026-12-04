@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.7"
+VERSION = "4.8"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -188,10 +188,23 @@ class Midi:
                     program=program)
         # the LPD8's NOTE / CC buttons pick the layout in Serato mode
         # (NOTE = effects, CC = stems; PROG CHNG does nothing)
+        # Only a press says which button is lit: switching NOTE <-> CC makes
+        # the LPD8 let go of every lit pad at once (a burst of releases in the
+        # old mode), which would otherwise flip the screen back.
         mode = fx.pad_mode(kind, note=note, control=control, program=program)
+        pressed = (kind == "note_on" and velocity > 0) or (kind == "control_change" and value > 0)
         lay = {"note": "fx", "cc": "stems"}.get(mode)
-        if lay:
+        if lay and pressed:
             self.hub.set_layout(lay)
+        elif lay:
+            # that burst itself means the LPD8 just left that mode
+            now = time.monotonic()
+            self.sweep = [(t, m, n) for t, m, n in getattr(self, "sweep", []) if now - t < 0.08]
+            self.sweep.append((now, mode, note if mode == "note" else control))
+            same = {n for t, m, n in self.sweep if m == mode}
+            if len(same) >= 4:
+                self.hub.set_layout("stems" if mode == "note" else "fx")
+                self.sweep = []
         fx.handle_midi(self.hub.controls, kind, note=note, velocity=velocity,
                        control=control, value=value, source=source, program=program)
         brain = self.hub.brain
