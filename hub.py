@@ -1039,7 +1039,7 @@ class Hub:
                         "text": "LPD8 not found – plug it in (it connects by itself)"})
         if self.setup and self.setup.active:
             out.append({"level": "info",
-                        "text": "Mapping Serato: follow the steps in Serato setup. "
+                        "text": "Mapping Serato by hand: follow the steps in Setup. "
                                 "The pads send mapping messages until you press Done."})
         elif not self.settings.get("serato_mapped"):
             out.append({"level": "info",
@@ -1327,6 +1327,14 @@ def make_handler(hub, shutdown):
                     hub.say("ok" if ok else "error", msg)
                     if ok and not hub.settings.get("lights_done"):
                         hub.settings["lights_done"] = True
+                        save_settings(hub.settings)
+                elif p == "/api/serato_preset":
+                    import serato_preset
+                    ok, msg = serato_preset.install()
+                    log.info("Serato preset: %s", msg)
+                    hub.say("ok" if ok else "error", msg, seconds=60)
+                    if ok and not hub.settings.get("serato_mapped"):
+                        hub.settings["serato_mapped"] = True
                         save_settings(hub.settings)
                 elif p == "/api/panic":
                     hub.controls.panic()

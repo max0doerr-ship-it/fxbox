@@ -24,7 +24,7 @@ From the hub you:
 
 - press **Start** / **Stop**
 - pick the **mode**: **Serato's FX** (the LPD8 drives Serato, the default) or **fxbox (demo)** (fxbox's own sound)
-- map fxbox in Serato once, step by step, in **Serato setup**
+- set up Serato with one ready-made preset (**Install** in Setup)
 - see **tempo**, whether it's **following Serato** over Link, whether the **LPD8 is connected**, CPU and audio glitches
 - watch every **MIDI message coming in**, from the LPD8 or the virtual one
 - play the built-in **Test pad** (the virtual LPD8), and open the **changelog** and the **error log**
@@ -39,11 +39,11 @@ The **Test pad** in the hub (show or hide it with the Test pad button) and the p
 ## Serato setup (once)
 
 1. In the hub's Serato setup card, press **Install MIDI cable** (once). It installs loopMIDI's driver with winget, and Windows asks once for permission. From then on fxbox makes its own **fxbox** MIDI port every time it runs: you never open loopMIDI. (A loopMIDI port you made yourself, or Windows 11's built-in MIDI loopback, also work.)
-2. In Serato: **Setup > MIDI**, turn on **fxbox** and make a **new preset** called fxbox. Serato forgets mappings that aren't saved in a preset.
-3. Pick the FX in **FX unit 1** (used for deck 1) and **FX unit 2** (deck 2): slot 1 **Echo**, slot 2 **Reverb**, slot 3 a **riser** (a high-pass filter or noise).
-4. Click **MIDI** at the top left of Serato, then press **Start mapping deck 1** in the hub's Serato setup card.
-5. The hub shows one control at a time. Click it in Serato, then press **pad 1** on the LPD8 (Serato stays in front). The grey box turns blue. **Pad 2** = next, **pad 3** = back. 18 steps per deck, about 5 minutes. Press Next to skip anything Serato won't take.
-6. Do the same for **deck 2**, click MIDI again in Serato to leave mapping mode, and save the preset.
+2. Press **Install** next to **Serato preset** in the hub's Setup card. fxbox writes a ready-made Serato MIDI preset (Music\_Serato_\MIDI\Xml\fxbox.xml; an old one is kept as fxbox.xml.bak).
+3. Open Serato with fxbox already running (Serato only looks for MIDI ports when it starts). In **Setup > MIDI**: turn on **fxbox**, tick **Enable output lighting**, pick the **fxbox** preset and press **Load**.
+4. Pick the FX in **FX unit 1** (used for deck 1) and **FX unit 2** (deck 2): slot 1 **Echo**, slot 2 **Reverb**, slot 3 a **riser** (a high-pass filter or noise).
+
+The preset uses Serato 5.1's own command names. The stem buttons follow a known-working Serato 5 stems mapping; the FX, roll and censor entries are built from Serato's command list and haven't been tried on a real setup yet, so if a pad does nothing, say which. Serato has no MIDI command for stem levels, so the knobs aren't in the preset. Mapping by hand is still there (Setup > How > Map by hand instead).
 
 What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. CC 2 is FX slot 3's depth (BUILD) and CC 10–13 the four stem levels.
 

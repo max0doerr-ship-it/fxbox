@@ -3,8 +3,18 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
-VERSION 4.5  (4 Dec 2026)  -  no spinning mouse after an update
------------------------------------------------------------------
+VERSION 4.5  (4 Dec 2026)  -  one-click Serato preset, no spinner
+------------------------------------------------------------------
+  - No more mapping by hand. Press Install next to "Serato preset" in
+    Setup: fxbox writes a ready-made Serato MIDI preset. In Serato's
+    Setup > MIDI pick "fxbox" and press Load. That's it.
+    The stems part follows a known-working Serato 5 stems mapping. The
+    echo / reverb / build / roll / reverse parts use Serato 5.1's own
+    command names but haven't been tried on a real setup yet.
+    Serato has no MIDI command for stem levels, so the knobs don't move
+    Serato's stem levels.
+  - fxbox lets go of buttons with "Note On, velocity 0" (what Serato's
+    Note On mappings expect), so held rolls and reverse let go properly.
   - After an update, fxbox restarts itself in the background. Windows
     could keep showing the "loading" spinner on the mouse while it waited
     for a window that never comes. fxbox now tells Windows not to.

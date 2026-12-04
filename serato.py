@@ -117,9 +117,11 @@ def message_for(deck, key, on=True, value=None):
     ch = CHANNELS[deck]
     if kind == "knob":
         return [("control_change", ch, num, int(value))]
+    # releases are Note On with velocity 0: Serato's "Note On" mappings
+    # (fxbox's preset) see both the press and the release that way
     if kind == "toggle":            # a tap: press and release
-        return [("note_on", ch, num, 127), ("note_off", ch, num, 0)]
-    return [("note_on", ch, num, 127) if on else ("note_off", ch, num, 0)]
+        return [("note_on", ch, num, 127), ("note_on", ch, num, 0)]
+    return [("note_on", ch, num, 127 if on else 0)]
 
 
 STEM_NOTES = {TARGETS["STEM " + st][1]: "STEM " + st for st in STEMS}

@@ -198,7 +198,7 @@ def test_serato_toggles_shared():
     c, b, out = brain()
     c.pad(0, True, "lpd8")
     b.tick()
-    assert out == [("note_on", 13, 0, 127), ("note_off", 13, 0, 0)], out
+    assert out == [("note_on", 13, 0, 127), ("note_on", 13, 0, 0)], out
     out.clear()
     c.pad(4, True, "lpd8")
     c.pad(0, False, "lpd8")
@@ -271,7 +271,7 @@ def test_serato_setup_steps():
     st = se.Setup(sent.append)
     st.start(1)
     st.pad(0)
-    assert sent == [("note_on", 14, 0, 127), ("note_off", 14, 0, 0)], sent
+    assert sent == [("note_on", 14, 0, 127), ("note_on", 14, 0, 0)], sent
     st.pad(1)
     st.i = se.SETUP_KEYS.index("LVL BASS")         # a knob step
     sent.clear()
@@ -299,7 +299,7 @@ def test_serato_stems_layouts():
     hit(6)                                         # pad 7: L BASS
     b.tick()
     assert b.state == {(0, "STEM BASS"): True}, b.state
-    assert out == [("note_on", 13, 32, 127), ("note_off", 13, 32, 0)], out
+    assert out == [("note_on", 13, 32, 127), ("note_on", 13, 32, 0)], out
     b.tick()
     assert len(out) == 2
     hit(0)                                         # pad 1: R VOCALS
@@ -357,7 +357,7 @@ def test_follows_serato_stems():
     b.tick()
     assert not out, out                            # nothing echoed back
     hit(3); b.tick()                               # the pad brings them back
-    assert out == [("note_on", 14, 33, 127), ("note_off", 14, 33, 0)], out
+    assert out == [("note_on", 14, 33, 127), ("note_on", 14, 33, 0)], out
     assert b.heard(0, "STEM VOCALS", False)        # GRV6: deck 1 vocals out
     b.layout = "fx"                                # stays out on the effect pads
     c.pad_names = list(se.PADS)
@@ -366,6 +366,28 @@ def test_follows_serato_stems():
     assert b.heard(0, "STEM VOCALS", True)         # GRV6: back in
     out.clear(); b.tick()
     assert (0, "STEM VOCALS") not in b.state and not out
+
+
+def test_serato_preset():
+    """The ready-made Serato preset is valid XML and maps exactly what fxbox
+    sends: both decks, every FX / roll / censor / stem button."""
+    import xml.dom.minidom
+    import serato_preset as sp
+    doc = xml.dom.minidom.parseString(sp.build_xml())
+    controls = doc.getElementsByTagName("control")
+    assert len(controls) == 28, len(controls)
+    seen = {(c.getAttribute("channel"), c.getAttribute("event_type"), c.getAttribute("control"))
+            for c in controls}
+    for deck in (0, 1):
+        for key, (kind, num, _, _) in se.TARGETS.items():
+            if key.startswith("LVL "):
+                continue                  # Serato has no MIDI command for stem levels
+            ev = "Control Change" if kind == "knob" else "Note On"
+            assert (str(se.CHANNELS[deck] + 1), ev, str(num)) in seen, (deck, key)
+    stems = doc.getElementsByTagName("codfather_st")
+    assert len(stems) == 16               # 8 buttons, each with a light
+    # releases are Note On velocity 0, so Serato's Note On mappings see them
+    assert se.message_for(0, "ROLL2", False) == [("note_on", 13, 12, 0)]
 
 
 def test_serato_knobs_split():

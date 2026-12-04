@@ -404,8 +404,8 @@
             <div class="a"><button class="btn sm" id="rescan">Find</button></div></div>
           <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
             <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
-          <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Mapped in Serato</div><div class="d"></div></div>
-            <div class="a"><button class="btn sm" id="map1">Deck 1</button><button class="btn sm" id="map2">Deck 2</button></div></div>
+          <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
           <div class="chk" id="ckFollow"><span class="ic"></span><div><div class="t">Follows Serato's stems</div><div class="d"></div></div><div class="a"></div></div>
         </div>
@@ -416,14 +416,16 @@
           <div class="links" style="margin-top:10px"><button class="btn sm go" id="mapSend">Send (pad 1)</button><button class="btn sm" id="mapBack">Back</button><button class="btn sm" id="mapNext">Next (pad 2)</button><button class="btn sm" id="mapDone">Done</button></div>
         </div>
         <details class="how" id="how">
-          <summary>How to map Serato (once, about 5 minutes)</summary>
+          <summary>Set up Serato (once, 1 minute)</summary>
           <ol>
-            <li>Press <b>Install</b> next to MIDI cable if it shows (click Yes when Windows asks).</li>
-            <li>Open fxbox <b>before</b> Serato (Serato only looks for MIDI ports when it starts). In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b> and make a <b>new preset</b> called fxbox.</li>
-            <li>Pick the FX for <b>FX unit 1</b> (deck 1) and <b>FX unit 2</b> (deck 2): slot 1 <b>Echo</b>, slot 2 <b>Reverb</b>, slot 3 a <b>riser</b> (high-pass filter or noise).</li>
-            <li>Click <b>MIDI</b> at the top left of Serato, then press <b>Deck 1</b> above and follow the steps. On each stem button press <b>L</b> on the keyboard too, so fxbox can follow the GRV6.</li>
+            <li>Press <b>Install</b> next to Serato preset above.</li>
+            <li>Open Serato (or restart it, with fxbox already open).</li>
+            <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b>, pick the <b>fxbox</b> preset and press <b>Load</b>.</li>
           </ol>
+          <div class="note" style="margin-top:6px">Then put <b>Echo</b> in FX slot 1, <b>Reverb</b> in slot 2 and a <b>riser</b> (high-pass filter or noise) in slot 3 of both FX units. If a pad does nothing in Serato, tell Claude which one.
+            <a href="#" id="manualMap" style="color:var(--dim)">Map by hand instead</a></div>
         </details>
+        <div class="links hidden" id="manualBtns" style="margin-top:8px"><button class="btn sm" id="map1">Map deck 1 by hand</button><button class="btn sm" id="map2">Deck 2</button></div>
       </section>
 
       <section class="card hidden" id="audioCard">
@@ -651,11 +653,13 @@ function render() {
     check("ckLights", !!s.settings.lights_done, s.settings.lights_done ?
       "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" : "once: lets the stem pads stay lit", false);
     setText($("lights"), s.settings.lights_done ? "Again" : "Set up");
-    check("ckMap", !!s.settings.serato_mapped, s.settings.serato_mapped ? "both decks, redo a deck any time" : "once per deck, see How below");
+    check("ckMap", !!s.settings.serato_mapped, s.settings.serato_mapped ?
+      "installed · in Serato's Setup > MIDI pick fxbox and press Load" : "one click, then load it in Serato");
+    setText($("preset"), s.settings.serato_mapped ? "Again" : "Install");
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
     const f = s.following || "no";
     check("ckFollow", f === "yes", f === "yes" ? "GRV6 stem changes show up here" :
-      f === "learning" ? "switch a stem on the LPD8 twice to finish" : "tick Enable output lighting in Serato, press L on each stem button when mapping", false);
+      f === "learning" ? "switch a stem on the LPD8 twice to finish" : "tick Enable output lighting in Serato's Setup > MIDI", false);
     const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
     setText($("setupSub"), done ? "ready to play" : "a few things left");
     const st = s.setup;
@@ -723,6 +727,8 @@ const setupAct = async (action, extra = {}) => {
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };
+$("preset").onclick = () => act("/api/serato_preset");
+$("manualMap").onclick = e => { e.preventDefault(); $("manualBtns").classList.toggle("hidden"); };
 $("map1").onclick = () => setupAct("start", {deck: 1});
 $("map2").onclick = () => setupAct("start", {deck: 2});
 $("mapSend").onclick = () => setupAct("send");
