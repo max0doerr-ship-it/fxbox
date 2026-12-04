@@ -273,7 +273,7 @@ class Brain:
         if key == "FX3D" and value % 16 and value != 127:
             return                       # BUILD's rise: don't flood the hub's list
         if TARGETS[key][0] == "knob":
-            txt = f"{label} {round(100 * value / 127)}%"
+            return                       # knob turns: too many to list
         elif key.startswith("STEM "):
             txt = f"{key[5:].lower()} {'out' if on else 'back in'}"
             self.expect[(deck, key)] = (on, time.monotonic())

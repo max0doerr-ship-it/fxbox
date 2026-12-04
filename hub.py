@@ -168,6 +168,8 @@ class Midi:
         threading.Thread(target=self._watch, daemon=True).start()
 
     def record(self, source, kind, **kw):
+        if kind == "control_change" and kw.get("control") not in fx.PAD_CCS + fx.LIT_CCS:
+            return                       # knob turns: too many to keep
         if kind == "note_on" and kw.get("velocity", 0) == 0:
             kind = "note_off"
         if kind == "control_change":
@@ -613,7 +615,7 @@ class Hub:
             "link_available": self.link is not None,
             "link_peers": self.link.peers() if self.link else 0,
             "midi": {"connected": list(self.midi.ports), "available": self.midi.available,
-                     "error": self.midi.error, "log": list(self.midi.log)[:14]},
+                     "error": self.midi.error},
             "pads": self.controls.pad_names, "knob_names": self.controls.knob_names,
             "engine": "serato",
             "layout": self.settings.get("layout", "fx"),
@@ -626,9 +628,6 @@ class Hub:
         }
         if self.running and not self._alive():
             self.running = False
-        st["midi"]["log"] = sorted(
-            list(self.midi.log) + (list(self.brain.out_log) if self.brain else []),
-            key=lambda e: -e["t"])[:14]
         st["problems"] = self.problems()
         if self.brain is not None:
             st.update(self.brain.status())

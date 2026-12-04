@@ -29,8 +29,6 @@
     padding: 14px 0 12px; background: linear-gradient(var(--bg) 80%, rgba(12,13,16,0)); }
   .brand { display: flex; align-items: center; gap: 10px; }
   .brand svg { width: 30px; height: 30px; display: block; }
-  .logo { font-weight: 800; letter-spacing: .14em; font-size: 18px; }
-  .logo span { color: var(--red); }
   .ver { color: var(--faint); font-size: 11px; font-weight: 600; border: 1px solid var(--edge2); border-radius: 20px; padding: 1px 8px; }
   .spacer { flex: 1; }
   .state { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--dim); }
@@ -174,11 +172,6 @@
   .links { display: flex; gap: 6px; flex-wrap: wrap; }
 
   /* ---- activity ---- */
-  .log { font: 12px/1.75 var(--mono); max-height: 190px; overflow: auto; }
-  .log div { display: flex; gap: 10px; white-space: nowrap; border-bottom: 1px solid #1c1f24; }
-  .log .src { width: 58px; flex-shrink: 0; color: var(--blue); }
-  .log .src.LPD8 { color: var(--green); }
-  .log .t { color: var(--faint); flex-shrink: 0; }
   .empty { color: var(--dim); font-size: 13px; }
   pre.text { white-space: pre-wrap; font: 12px/1.55 var(--mono); color: #c9ccd3; max-height: 360px; overflow: auto; margin: 0; }
 
@@ -236,8 +229,6 @@
   @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
   .status div { animation: slidein .35s cubic-bezier(.2,.8,.3,1) both; }
   @keyframes slidein { from { opacity: 0; transform: translateX(-8px); } }
-  .log div.new { animation: logflash 1.2s ease-out; }
-  @keyframes logflash { from { background: rgba(74,168,255,.16); } }
 
   .bpm span { display: inline-block; transform-origin: left bottom; }
   .bpm.pulse span { animation: thump .32s cubic-bezier(.2,.8,.3,1); }
@@ -403,11 +394,6 @@
           <div class="tknobs" id="tknobs"></div>
         </div>
       </section>
-
-      <section class="card">
-        <h2>What's happening <small>pads in, messages to Serato out</small></h2>
-        <div class="log" id="log"><div class="empty" style="border:0">Press a pad and it shows up here.</div></div>
-      </section>
     </div>
 
     <div class="col">
@@ -469,7 +455,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-let S = null, busy = false, updMsg = null, nudgeBusy = 0, lastPanic = null, lastLogKey = "";
+let S = null, busy = false, updMsg = null, nudgeBusy = 0, lastPanic = null;
 const STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"];
 
 async function api(path, body) {
@@ -477,7 +463,6 @@ async function api(path, body) {
     {method: "POST", body: JSON.stringify(body)});
   return r.json();
 }
-const fmtTime = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 // One status area: plain one-line messages, or a green "All good"
 let lastStatusKey = "";
@@ -656,14 +641,6 @@ function render() {
     const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
     setText($("setupSub"), done ? "ready to play" : "a few things left");
     if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;
-  }
-
-  // activity
-  const logKey = m.log.length ? m.log[0].t + m.log[0].msg + m.log.length : "";
-  if (m.log.length && logKey !== lastLogKey) {
-    lastLogKey = logKey;
-    $("log").innerHTML = m.log.map(e =>
-      `<div${e === m.log[0] && lastLogKey ? ' class="new"' : ""}><span class="t">${fmtTime(e.t)}</span><span class="src ${esc(e.src)}">${esc(e.src)}</span><span>${esc(e.msg)}</span></div>`).join("");
   }
 
   syncTestPad(s);
