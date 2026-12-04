@@ -123,12 +123,14 @@ def fmt_beats(b):
 # --------------------------------------------------------------------------
 
 class Controls:
-    def __init__(self):
+    def __init__(self, pads=None, knob_names=None, knob_defaults=None):
+        self.pad_names = list(pads or ALL_PADS)            # one fixed layout
+        self.knob_names = list(knob_names or KNOB_NAMES)
         self.page = 0
         self.held = {}              # effect name -> press counter (latest = biggest)
         self.owners = {}            # (source, pad index) -> effect name
         self.counter = 0
-        self.knobs = list(KNOB_DEFAULTS)
+        self.knobs = list(knob_defaults or KNOB_DEFAULTS)
         self.events = []            # one-off events: "tap", "panic"
         self.bypass = set()         # knobs PANIC switched off until they're moved
         self.panic_at = 0.0         # time of the last PANIC (for the hub)
@@ -149,7 +151,7 @@ class Controls:
             if on:
                 if key in self.owners:
                     return
-                name = PAGES[PAGE_ORDER[self.page]][i]
+                name = self.pad_names[i]
                 self.owners[key] = name
                 down = {idx for (_, idx), nm in self.owners.items()}
                 if i in PANIC_COMBO and all(p in down for p in PANIC_COMBO):
@@ -175,7 +177,8 @@ class Controls:
             self.owners[k] = None
         self.held.clear()
         self.stamps["__panic__"] = time.perf_counter()
-        self.bypass = {KNOB_NAMES.index("FILTER"), KNOB_NAMES.index("CRUSH")}
+        self.bypass = {self.knob_names.index(n) for n in ("FILTER", "CRUSH")
+                       if n in self.knob_names}
         self.panic_at = time.time()
         self.events.append(("panic", time.monotonic()))
 
@@ -215,12 +218,12 @@ class Controls:
         return ev
 
     def k(self, name):
-        return self.knobs[KNOB_NAMES.index(name)]
+        return self.knobs[self.knob_names.index(name)]
 
     def fx_k(self, name):
         """Knob value as the effects hear it: FILTER sits in the middle (off)
         and CRUSH at zero while PANIC has them switched off."""
-        i = KNOB_NAMES.index(name)
+        i = self.knob_names.index(name)
         if i in self.bypass:
             return 0.5 if name == "FILTER" else 0.0
         return self.knobs[i]

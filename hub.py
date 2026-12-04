@@ -7,7 +7,9 @@ browser at http://127.0.0.1:8765/ and keeps running in the background, so
 Serato can stay in focus. From the hub you can:
 
   - start and stop the effects
-  - pick the demo beat or your audio interface, and your output
+  - Serato mode (default): the LPD8 drives Serato's own effects over MIDI,
+    through a loopMIDI virtual cable. No audio interface needed.
+  - Built-in sound mode: the demo beat or an audio interface
   - see BPM, Link, LPD8 connection, CPU and what the pads are sending
   - open the virtual LPD8 and read the changelog
 
@@ -31,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "3.8"
+VERSION = "4.0"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -100,13 +102,14 @@ def import_engine():
         return numpy, fxbox
 
 
-np = fx = None      # loaded in main(), after the window is already showing
+np = fx = se = None      # loaded in main(), after the window is already showing
 
 
 def load_engine():
-    global np, fx
+    global np, fx, se
     try:
         np, fx = import_engine()
+        import serato as se
     except ImportError as e:
         log.error("can't start, package missing: %s", traceback.format_exc())
         popup(f"fxbox can't start: the Python package {getattr(e, 'name', None) or e} "
@@ -115,6 +118,8 @@ def load_engine():
         sys.exit(1)
 
 DEFAULTS = {
+    "engine": "serato",      # "serato" = drive Serato's FX over MIDI, "audio" = built-in sound
+    "serato_port": "",       # MIDI output to Serato; empty = find loopMIDI by itself
     "source": "demo",        # "demo" = built-in beat, "input" = audio interface
     "input": "",             # device key "name | host api"
     "output": "",
@@ -125,6 +130,7 @@ DEFAULTS = {
     "sync_nudge": 0,         # ms: + moves the effects later, - earlier
     "tempo": "auto",         # "auto": Serato Link, else find the beat in the music
     "manual_bpm": 124.0,     # used when tempo is "manual" (tap or type)
+    "serato_mapped": False,  # the one-time Serato mapping has been done
 }
 
 
@@ -279,6 +285,13 @@ class Midi:
 
     def message(self, source, kind, note=None, velocity=0, control=None, value=0):
         self.record(source, kind, note=note, velocity=velocity, control=control, value=value)
+        setup = self.hub.setup
+        if setup is not None and setup.active and kind in ("note_on", "note_off") \
+                and note in fx.PADS:
+            # mapping Serato: pad 1 sends, pad 2 next, pad 3 back
+            if kind == "note_on" and velocity > 0:
+                self.hub.setup_pad(fx.PADS.index(note))
+            return
         fx.handle_midi(self.hub.controls, kind, note=note, velocity=velocity,
                        control=control, value=value, source=source)
 
@@ -331,8 +344,12 @@ class Midi:
 class Hub:
     def __init__(self):
         self.settings = load_settings()
-        self.controls = fx.Controls()
+        self.controls = self._new_controls()
         self.link = None
+        self.brain = None            # Serato mode: pads -> MIDI to Serato
+        self.serato_out = None       # the open MIDI output to Serato
+        self.setup = None
+        self.serato_seen = None      # loopMIDI port found by the watchdog (for the hub)
         self.engine = None
         self.stream = None
         self.running = False
@@ -349,6 +366,7 @@ class Hub:
         self.notice = None
         self.lock = threading.RLock()
         self._start_link()
+        self.setup = se.Setup(self._setup_send)
         self.midi = Midi(self)
         self.reconnecting = False
         threading.Thread(target=self._watchdog, daemon=True).start()
@@ -359,21 +377,160 @@ class Hub:
         while True:
             time.sleep(1.0)
             try:
+                if self.serato_mode:
+                    port, names, _ = self.find_serato_port()
+                    self.serato_seen = port
+                    out = self.serato_out
+                    if out is not None and getattr(out, "name", None) not in names:
+                        # loopMIDI was closed: let go of the port, reconnect later
+                        log.error("Serato MIDI port went away: %s", getattr(out, "name", "?"))
+                        with self.lock:
+                            self._close()
+                            self.running = False
                 with self.lock:
-                    dead = self.want_running and (
-                        self.stream is None or not self.stream.active)
+                    dead = self.want_running and not self._alive()
                     if not dead:
                         if self.reconnecting:
                             log.info("audio reconnected")
                         self.reconnecting = False
                         continue
                     if not self.reconnecting:
-                        log.error("audio dropped out, reconnecting")
+                        log.error("%s dropped out, reconnecting",
+                                  "Serato MIDI" if self.serato_mode else "audio")
                     self.reconnecting = True
-                    refresh_audio_devices()
+                    if not self.serato_mode:
+                        refresh_audio_devices()
                     self.start()
             except Exception:
                 log.error("watchdog: %s", traceback.format_exc())
+
+    @property
+    def serato_mode(self):
+        return self.settings.get("engine") == "serato"
+
+    def _new_controls(self):
+        if self.settings.get("engine") == "serato":
+            return fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+        return fx.Controls()
+
+    def layout(self):
+        """Pad and knob names for the page: Serato mode or built-in sound."""
+        if self.serato_mode:
+            return {"engine": "serato", "pads": se.PADS, "knobs": se.KNOB_NAMES,
+                    "defaults": se.KNOB_DEFAULTS, "release": [],
+                    "padHelp": se.PAD_HELP, "knobHelp": se.KNOB_HELP}
+        return {"engine": "audio", "pads": fx.ALL_PADS, "knobs": fx.KNOB_NAMES,
+                "defaults": fx.KNOB_DEFAULTS, "release": fx.RELEASE_FX}
+
+    def _alive(self):
+        if self.serato_mode:
+            return self.brain is not None and self.serato_out is not None \
+                and not self.brain.stop.is_set()
+        return self.stream is not None and self.stream.active
+
+    # ---- Serato mode --------------------------------------------------------------
+    def serato_ports(self):
+        try:
+            import mido
+            return mido.get_output_names(), None
+        except Exception as e:
+            return [], str(e)
+
+    def find_serato_port(self):
+        names, err = self.serato_ports()
+        want = (self.settings.get("serato_port") or "").lower()
+        for n in names:
+            if want and want in n.lower():
+                return n, names, err
+        if not want:
+            for w in se.PORT_NAMES:
+                for n in names:
+                    if w in n.lower():
+                        return n, names, err
+        return None, names, err
+
+    def _send(self, m):
+        """Send one message to Serato. A failure closes the port, and the
+        watchdog opens it again when it's back."""
+        out = self.serato_out
+        if out is None:
+            return
+        import mido
+        t, ch, num, val = m
+        try:
+            if t == "control_change":
+                out.send(mido.Message(t, channel=ch, control=num, value=val))
+            else:
+                out.send(mido.Message(t, channel=ch, note=num, velocity=val))
+        except Exception as e:
+            log.error("MIDI to Serato failed: %s", e)
+            self.serato_out = None
+            if self.brain is not None:
+                self.brain.stop.set()
+            try:
+                out.close()
+            except Exception:
+                pass
+
+    def _setup_send(self, m):
+        if self.serato_out is None:
+            port, _, _ = self.find_serato_port()
+            if port:
+                try:
+                    import mido
+                    self.serato_out = mido.open_output(port)
+                    self.info = f"LPD8 → fxbox → {port} → Serato"
+                except Exception as e:
+                    self.error = f"Couldn't open {port}: {e}"
+                    return
+        self._send(m)
+        self.midi.log.appendleft({"t": time.time(), "src": "SERATO",
+                                  "msg": "mapping: " + se.describe(m)})
+
+    def setup_pad(self, i):
+        with self.lock:
+            self.setup.pad(i)
+
+    def setup_action(self, data):
+        a = data.get("action")
+        with self.lock:
+            if a == "start":
+                self.setup.start(int(data.get("deck", 1)) - 1)
+            elif a == "send":
+                self.setup.fire()
+            elif a == "next":
+                self.setup.pad(1)
+            elif a == "back":
+                self.setup.move(-1)
+            elif a == "stop":
+                self.setup.stop()
+
+    def _start_serato(self):
+        port, names, err = self.find_serato_port()
+        if err:
+            self.error = f"Can't read MIDI devices: {err}. Run install.bat."
+            return False
+        if port is None:
+            self.error = ("loopMIDI isn't running, so fxbox can't reach Serato. Start loopMIDI "
+                          "(the free virtual MIDI cable), click + to add a port, then fxbox "
+                          "connects by itself. See Serato setup below.")
+            return False
+        import mido
+        try:
+            self.serato_out = mido.open_output(port)
+        except Exception as e:
+            self.error = f"Couldn't open {port}: {e}"
+            return False
+        clock = se.Clock(self.link, self.settings.get("manual_bpm", fx.DEFAULT_BPM))
+        self.brain = se.Brain(self.controls, self._send, clock)
+        self._apply_sync()
+        self.brain.run()
+        self.running = True
+        self.started_at = time.time()
+        self.info = f"LPD8 → fxbox → {port} → Serato"
+        self.notice = None
+        log.info("started: %s", self.info)
+        return True
 
     def _start_link(self):
         if self.settings["link"] and self.link is None:
@@ -388,6 +545,10 @@ class Hub:
             self.want_running = True
             self._stop()
             self.error = None
+            if self.settings["link"]:
+                self._start_link()
+            if self.serato_mode:
+                return self._start_serato()
             sd, err = get_sd()
             if sd is None:
                 self.error = f"Audio library missing ({err}). Run install.bat."
@@ -513,6 +674,17 @@ class Hub:
         self.detector = fx.BeatDetector(eng).start() if not demo else None
 
     def _apply_sync(self):
+        if self.serato_mode:
+            if self.brain is not None:
+                ck = self.brain.clock
+                ck.link = self.link
+                ck.nudge = self.settings.get("sync_nudge", 0) / 1000.0
+                ck.pref = self.settings.get("tempo", "auto")
+                ck.set_manual(self.settings.get("manual_bpm", fx.DEFAULT_BPM))
+            return
+        self._apply_audio_sync()
+
+    def _apply_audio_sync(self):
         """Line Link's beat up with the music you hear. Serato's beat is right
         at its own output. Its audio reaches us through the interface input
         (so it's older than Link's 'now' by the input delay), while the demo
@@ -548,11 +720,23 @@ class Hub:
             if self.engine is not None:
                 self.engine.tempo_pref = "manual"
         time.sleep(0.06)                       # let the audio thread take the tap
-        if self.engine is not None:
+        if self.serato_mode and self.brain is not None:
+            self.settings["manual_bpm"] = self.brain.clock.manual_bpm
+        elif self.engine is not None:
             self.settings["manual_bpm"] = round(self.engine.bpm, 1)
         save_settings(self.settings)
 
     def _close(self):
+        if self.brain is not None:
+            self.brain.stop.set()
+            self.brain.all_off()           # switch off whatever fxbox switched on
+            self.brain = None
+        if self.serato_out is not None:
+            try:
+                self.serato_out.close()
+            except Exception:
+                pass
+            self.serato_out = None
         if getattr(self, "detector", None) is not None:
             self.detector.stop.set()
             self.detector = None
@@ -592,7 +776,10 @@ class Hub:
             "link_peers": self.link.peers() if self.link else 0,
             "midi": {"connected": list(self.midi.ports), "available": self.midi.available,
                      "error": self.midi.error, "log": list(self.midi.log)[:14]},
-            "pads": fx.ALL_PADS, "knob_names": fx.KNOB_NAMES,
+            "pads": self.controls.pad_names, "knob_names": self.controls.knob_names,
+            "engine": self.settings.get("engine"),
+            "setup": self.setup.status() if self.setup else None,
+            "serato_port": self.serato_seen,
             "panic_at": self.controls.panic_at, "panic_text": fx.PANIC_TEXT,
             "bypass": sorted(self.controls.bypass), "sync_ms": self.sync_ms,
             "detect_conf": round(self.detector.confidence, 1) if getattr(self, "detector", None) else None,
@@ -601,8 +788,17 @@ class Hub:
         if self.running and self.stream is not None and not self.stream.active:
             self.running = False
             log.error("audio stream stopped unexpectedly (device unplugged?)")
+        if self.running and self.serato_mode and not self._alive():
+            self.running = False
+        if self.serato_mode:
+            st["midi"]["log"] = sorted(
+                list(self.midi.log) + (list(self.brain.out_log) if self.brain else []),
+                key=lambda e: -e["t"])[:14]
         st["problems"] = self.problems()
-        if self.engine is not None:
+        if self.serato_mode and self.brain is not None:
+            st.update(self.brain.status())
+            st["mode"] = st["mode"] if self.running else "OFF"
+        elif self.engine is not None and not self.serato_mode:
             e = self.engine.status()
             st.update({k: e[k] for k in ("bpm", "mode", "beat", "level", "active", "knobs", "labels", "held")})
             st["mode"] = e["mode"] if self.running else "OFF"
@@ -623,6 +819,8 @@ class Hub:
         """Plain one-line messages for the status area at the top of the hub.
         Empty list = all good."""
         out = []
+        if self.serato_mode:
+            return self._serato_problems()
         if self.want_running and not self.running:
             out.append({"level": "error",
                         "text": "Audio dropped out – reconnecting by itself… ("
@@ -665,9 +863,48 @@ class Hub:
                         "text": f"Update available: {self.update_available} – press Update"})
         return out
 
+    def _serato_problems(self):
+        out = []
+        if self.error:
+            out.append({"level": "error", "text": self.error})
+        elif self.want_running and not self.running:
+            out.append({"level": "error",
+                        "text": "Lost the MIDI link to Serato – reconnecting by itself "
+                                "(is loopMIDI still running?)"})
+        if self.midi.error:
+            out.append({"level": "warn", "text": self.midi.error})
+        elif not self.midi.ports:
+            out.append({"level": "warn",
+                        "text": "LPD8 not found – plug it in (it connects by itself)"})
+        if self.setup and self.setup.active:
+            out.append({"level": "info",
+                        "text": "Mapping Serato: follow the steps in Serato setup. "
+                                "The pads send mapping messages until you press Done."})
+        elif not self.settings.get("serato_mapped"):
+            out.append({"level": "info",
+                        "text": "First time? Map fxbox in Serato once: Serato setup > "
+                                "Start mapping (about 5 minutes)."})
+        if self.settings.get("tempo") != "manual":
+            if not self.settings["link"] or self.link is None:
+                out.append({"level": "warn",
+                            "text": "Serato Link unavailable – use TAP or type the BPM "
+                                    "(BUILD and ECHO OUT use it)"})
+            elif self.link.peers() == 0:
+                out.append({"level": "warn",
+                            "text": "Serato BPM not detected – click Link at the top left of "
+                                    "Serato, or use TAP / type the BPM (BUILD and ECHO OUT use it)"})
+        if self.update_failed:
+            out.append({"level": "warn", "text": self.update_failed})
+        if self.update_available:
+            out.append({"level": "info",
+                        "text": f"Update available: {self.update_available} – press Update"})
+        return out
+
     def pad_state(self):
         """What the virtual LPD8 page polls (same shape as fxbox's own)."""
-        if self.engine is not None and self.running:
+        if self.serato_mode and self.brain is not None and self.running:
+            return self.brain.status()
+        if self.engine is not None and self.running and not self.serato_mode:
             return self.engine.status()
         return {"bpm": fx.DEFAULT_BPM, "mode": "OFF", "beat": 0, "page": 0,
                 "held": list(self.controls.snapshot()), "armed": None,
@@ -679,6 +916,23 @@ class Hub:
         for k, v in new.items():
             if k not in DEFAULTS:
                 continue
+            if k == "engine":
+                if v not in ("serato", "audio"):
+                    continue
+                if self.settings.get(k) != v:
+                    # a different layout: stop, swap the pads and knobs over
+                    with self.lock:
+                        self._stop()
+                        self.engine = None
+                        self.settings[k] = v
+                        self.controls = self._new_controls()
+                        self.setup.stop()
+                    changed_audio = True
+                continue
+            if k == "serato_mapped":
+                v = bool(v)
+            if k == "serato_port":
+                changed_audio = True
             if k == "block":
                 v = int(v)
                 if v not in (128, 256, 512, 1024):
@@ -695,6 +949,8 @@ class Hub:
                     continue
             if k == "source" and v not in ("demo", "input"):
                 continue
+            if k == "serato_port":
+                v = str(v)
             if self.settings.get(k) != v:
                 self.settings[k] = v
                 if k in ("source", "input", "output", "block"):
@@ -782,13 +1038,21 @@ def make_handler(hub, shutdown):
     hub_path = os.path.join(HERE, "hub.html")
     changelog_path = os.path.join(HERE, "CHANGELOG.txt")
     cheat_path = os.path.join(HERE, "cheatsheet.html")
-    cheat_config = json.dumps({
-        "version": VERSION, "pads": fx.ALL_PADS, "knobs": fx.KNOB_NAMES,
-        "panic": fx.PANIC_TEXT, "padNotes": fx.PADS, "knobCCs": fx.KNOBS}).encode()
-    pad_config = json.dumps({"pages": [[k, fx.PAGES[k]] for k in fx.PAGE_ORDER],
-                             "release": fx.RELEASE_FX, "knobs": fx.KNOB_NAMES,
-                             "padNotes": fx.PADS, "knobCCs": fx.KNOBS,
-                             "defaults": fx.KNOB_DEFAULTS}).encode()
+    def cheat_config():
+        lay = hub.layout()
+        return json.dumps({
+            "version": VERSION, "engine": lay["engine"], "pads": lay["pads"],
+            "knobs": lay["knobs"], "padHelp": lay.get("padHelp"),
+            "knobHelp": lay.get("knobHelp"), "panic": fx.PANIC_TEXT,
+            "padNotes": fx.PADS, "knobCCs": fx.KNOBS}).encode()
+
+    def pad_config():
+        # the hub's test pad and /pad get the current layout's names
+        lay = hub.layout()
+        return json.dumps({"pages": [["FX", lay["pads"]]], "engine": lay["engine"],
+                           "release": lay["release"], "knobs": lay["knobs"],
+                           "padNotes": fx.PADS, "knobCCs": fx.KNOBS,
+                           "defaults": lay["defaults"]}).encode()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -817,19 +1081,22 @@ def make_handler(hub, shutdown):
                 elif p == "/cheatsheet":
                     with open(cheat_path, "rb") as f:
                         page = f.read()
-                    self._send(200, page.replace(b"/*CONFIG*/null", cheat_config),
+                    self._send(200, page.replace(b"/*CONFIG*/null", cheat_config()),
                                "text/html; charset=utf-8")
                 elif p in ("/", "/hub", "/pad"):
                     # the hub's test pad and the /pad page (for phones) get the
                     # same pad names, notes and knob CCs as the real LPD8
                     with open(pad_path if p == "/pad" else hub_path, "rb") as f:
                         page = f.read()
-                    self._send(200, page.replace(b"/*CONFIG*/null", pad_config),
+                    self._send(200, page.replace(b"/*CONFIG*/null", pad_config()),
                                "text/html; charset=utf-8")
                 elif p == "/state":
                     self._send(200, hub.pad_state())
                 elif p == "/api/status":
                     self._send(200, hub.status())
+                elif p == "/api/midi_outputs":
+                    names, err = hub.serato_ports()
+                    self._send(200, {"ports": names, "error": err})
                 elif p == "/api/devices":
                     devs, err = list_devices()
                     devs.sort(key=lambda d: (default_api_rank(d["api"]), d["name"]))
@@ -878,6 +1145,8 @@ def make_handler(hub, shutdown):
                     hub.update_settings(data)
                 elif p == "/api/tap":
                     hub.tap()
+                elif p == "/api/setup":
+                    hub.setup_action(data)
                 elif p == "/api/rescan":
                     hub.midi.scan()
                 elif p == "/api/quit":

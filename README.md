@@ -1,6 +1,8 @@
 # fxbox
 
-Your own beat-synced DJ effects box. Echo, reverb, rolls, bass kill, build-ups, echo out, backspin, vinyl stop and crush that follow Serato's BPM, played from an Akai LPD8 or the on-screen pad.
+Play Serato's own effects from an Akai LPD8, with one-button combos Serato can't do on its own: a build-up whose roll keeps getting shorter while an FX rises, an echo out that cuts the track on the beat, stem tricks, and PANIC. No audio interface needed: fxbox sends MIDI to Serato through **loopMIDI**, a free virtual MIDI cable, and Serato makes the sound.
+
+(fxbox can still make its own sound too, with the demo beat or an audio interface: pick **fxbox (demo)** as the mode in the hub. See "Built-in sound" below.)
 
 ## First time setup (Windows)
 
@@ -21,8 +23,8 @@ The **status line** at the top of the hub tells you in plain words if anything n
 From the hub you:
 
 - press **Start** / **Stop**
-- pick the **sound source**: the demo beat, or your audio interface (for your real mix)
-- pick the **output** and buffer size (changes apply straight away and are remembered)
+- pick the **mode**: **Serato's FX** (the LPD8 drives Serato, the default) or **fxbox (demo)** (fxbox's own sound)
+- map fxbox in Serato once, step by step, in **Serato setup**
 - see **tempo**, whether it's **following Serato** over Link, whether the **LPD8 is connected**, CPU and audio glitches
 - watch every **MIDI message coming in**, from the LPD8 or the virtual one
 - play the built-in **Test pad** (the virtual LPD8), and open the **changelog** and the **error log**
@@ -34,55 +36,67 @@ If nothing opens, double-click **`fxbox hub (show errors).bat`** instead. It kee
 
 The **Test pad** in the hub (show or hide it with the Test pad button) and the phone page http://127.0.0.1:8765/pad are the virtual LPD8. Both send exactly the same MIDI notes and knob CCs as a real LPD8 MK2 (pads: notes 36–43, knobs: CC 70–77), through the same code, so whatever works on screen works on the hardware.
 
+## Serato setup (once)
+
+1. Install **loopMIDI** (free, by Tobias Erichsen), open it and click **+** to add a port. Leave it running (it can start with Windows). fxbox finds it by itself: the hub's Serato tile says READY.
+2. In Serato: **Setup > MIDI**, make a **new preset** called fxbox. Serato forgets mappings that aren't saved in a preset.
+3. Pick the FX in **FX unit 1** (used for deck 1) and **FX unit 2** (deck 2): slot 1 **Echo**, slot 2 **Reverb**, slot 3 a **riser** (a high-pass filter or noise).
+4. Click **MIDI** at the top left of Serato, then press **Start mapping deck 1** in the hub's Serato setup card.
+5. The hub shows one control at a time. Click it in Serato, then press **pad 1** on the LPD8 (Serato stays in front). The grey box turns blue. **Pad 2** = next, **pad 3** = back. 17 steps per deck, about 5 minutes.
+6. Do the same for **deck 2**, click MIDI again in Serato to leave mapping mode, and save the preset.
+
+What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems, CC 0–2 the FX depths and CC 7 the free knob K7.
+
+FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off. If you also switch one by hand on the GRV6 while fxbox holds it, they can get out of step. Press it once by hand to fix it.
+
 ## The layout
 
-One fixed layout, so you can play it blind while Serato stays in focus. The LPD8 works no matter which window is in front. You don't need the on-screen pad open.
+One fixed layout, so you can play it blind while Serato stays in focus.
 
 **Pads (hold):**
 
-| Top row | Pad 5 ECHO OUT | Pad 6 BUILD | Pad 7 BACKSPIN | Pad 8 VINYL STOP |
+| Top row | Pad 5 ECHO OUT | Pad 6 BUILD | Pad 7 REVERSE | Pad 8 STEMS |
 |---|---|---|---|---|
 | **Bottom row** | **Pad 1 ECHO** | **Pad 2 REVERB** | **Pad 3 ROLL** | **Pad 4 BASS KILL** |
 
-- **ECHO / REVERB:** tails keep ringing after you let go.
-- **ROLL:** repeats a slice that starts on the beat, so it always loops in time.
-- **BUILD:** a roll that keeps getting shorter (1 beat down to 1/16), with a rising filter, reverb and riser. Let go and it all stops dead for the drop.
-- **ECHO OUT, BACKSPIN, VINYL STOP:** wait for the next beat, then fire. The track stays off until you let go and comes straight back when you do.
-- **PANIC: pads 4 + 8 together.** Stops every effect at once (tails included). FILTER and CRUSH switch off until you turn them again.
+- **ECHO / REVERB:** Serato's echo (FX slot 1) or reverb (slot 2) while held.
+- **ROLL:** loop roll while held, length on K5.
+- **BASS KILL:** the bass stem out while held.
+- **ECHO OUT:** echo on straight away. On the next beat the track cuts out (all stems off) and only the echo rings. Let go to bring it back.
+- **BUILD:** a loop roll that keeps getting shorter (1 beat down to 1/16) over 2–16 bars while FX slot 3 rises. Let go for the drop.
+- **REVERSE:** Serato's censor. Plays backwards while held, and the track carries on underneath.
+- **STEMS:** strips the track while held. K4 picks drums only, drums + bass, no vocals or acapella.
+- **PANIC: pads 4 + 8 together.** Everything fxbox switched on in Serato goes off at once.
 
-The **Cheat sheet** button in the hub shows all of this on one page you can print.
+Two pads can share one thing (ECHO and ECHO OUT both use the echo, BASS KILL and STEMS both use stems). Letting go of one doesn't switch off the other.
 
 **Knobs:**
 
 | Knob | Sets |
 |---|---|
-| 1 FILTER | left low-pass, middle off, right high-pass |
-| 2 ECHO TIME | 1/4, 1/2, 3/4 or 1 beat |
-| 3 FEEDBACK | how long echoes repeat |
-| 4 FX LEVEL | how loud the effects are |
+| 1 ECHO AMT | echo depth in Serato |
+| 2 VERB AMT | reverb depth in Serato |
+| 3 BUILD FX | how far FX slot 3 rises during BUILD |
+| 4 STEMS PAD | what pad 8 keeps: drums, drums + bass, no vocals, acapella |
 | 5 ROLL LEN | 1/16 to 1 beat |
-| 6 VERB SIZE | room size |
-| 7 BUILD LEN | 2, 4, 8 or 16 bars (starts at 8) |
-| 8 CRUSH | all the way left is off, turn up for lo-fi crunch |
+| 6 BUILD LEN | 2, 4, 8 or 16 bars (starts at 8) |
+| 7 FREE | map it to anything you like in Serato |
+| 8 DECK | left: deck 1, right: deck 2 |
+
+The **Cheat sheet** button in the hub shows all of this on one page you can print.
 
 ## Staying in time with Serato
 
-1. **Serato Link (best).** With the GRV6 plugged in, go to Serato's **Setup > DJ Preferences**, turn on **Sync** (Simple or Smart) and **Snap to Beatgrid**. Click **Link** at the top left of Serato's main screen, then press **LINK** on the deck that's playing. The hub shows SYNC: LINK, and fxbox corrects for your sound card's delay.
-2. **No Link:** when the sound source is your audio interface, fxbox listens to the music and finds the BPM and beat itself (SYNC: LISTENING).
-3. **By hand:** TAP or type the BPM in the hub's Tempo tile. AUTO goes back to 1 or 2.
+Rolls are timed by Serato itself. BUILD's length and ECHO OUT's cut need the BPM and beat:
 
-If the effects still feel a touch early or late, use **Sync nudge** in Audio setup.
+1. **Serato Link (best).** With the GRV6 plugged in, go to Serato's **Setup > DJ Preferences**, turn on **Sync** (Simple or Smart) and **Snap to Beatgrid**. Click **Link** at the top left of Serato's main screen, then press **LINK** on the deck that's playing. The hub shows SYNC: LINK.
+2. **By hand:** TAP on the beat or type the BPM in the hub's Tempo tile. AUTO goes back to Link.
 
-## On your real mix (later)
+If ECHO OUT feels a touch early or late, use **Sync nudge** in Serato setup.
 
-Serato only sends audio to the GRV6, so you need a small USB audio interface (for example a Behringer UMC22). Cable the GRV6 master out into the interface input, and the interface output to your speakers. Then:
+## Built-in sound (fxbox makes the sound)
 
-```
-python fxbox.py --list                 # pick the "Windows WASAPI" numbers
-python fxbox.py --in 12 --out 14 --virtual
-```
-
-If it crackles, add `--block 512`.
+Pick **fxbox (demo)** as the mode in the hub. The pads switch to fxbox's own effects (ECHO, REVERB, ROLL, BASS KILL, ECHO OUT, BUILD, BACKSPIN, VINYL STOP, with FILTER, ECHO TIME, FEEDBACK, FX LEVEL, ROLL LEN, VERB SIZE, BUILD LEN and CRUSH on the knobs). It plays the demo beat, or processes a USB audio interface's input if you ever add one. Without Link it finds the beat by listening.
 
 ## Real LPD8 (MK2)
 

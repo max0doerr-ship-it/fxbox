@@ -3,6 +3,34 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.0  (4 Dec 2026)  -  the LPD8 drives Serato, no interface
+-------------------------------------------------------------------
+Press Stop, then Update in fxbox. Then do the one-time Serato setup in
+the hub (Serato setup card, about 5 minutes per deck).
+
+  - New default mode, "Serato's FX": fxbox no longer makes the sound.
+    It sends MIDI to Serato through loopMIDI (a free virtual MIDI cable),
+    and Serato's own echo, reverb, loop rolls, censor and stems do the
+    sound on your real mix. No USB audio interface needed.
+  - Same 8 pads, same hold-to-play feel:
+      1 ECHO, 2 REVERB, 3 ROLL, 4 BASS KILL (bass stem out),
+      5 ECHO OUT (echo, then the track cuts on the next beat),
+      6 BUILD (roll keeps getting shorter while FX slot 3 rises),
+      7 REVERSE (Serato's censor), 8 STEMS (drums only, drums + bass,
+      no vocals or acapella, picked on K4).
+    PANIC (pads 4 + 8) switches off everything fxbox switched on.
+  - Knobs: K1 echo amount, K2 reverb amount, K3 how far BUILD's FX rises,
+    K4 what pad 8 keeps, K5 roll length, K6 build length, K7 free (map
+    it to anything in Serato), K8 deck 1 or 2.
+  - Mapping helper in the hub: it shows one Serato control at a time,
+    you click it in Serato and press pad 1 on the LPD8. Serato stays in
+    front the whole time.
+  - The hub shows the loopMIDI link, which deck you're on and what fxbox
+    has switched on in Serato, and lists every message sent to Serato.
+  - fxbox's own sound is still there: pick "fxbox (demo)" as the mode.
+  - 5 new self-tests for the Serato mode (15 in all).
+
+
 VERSION 3.8  (3 Dec 2026)  -  works with Serato open
 ----------------------------------------------------
 Press Stop, then Update in fxbox.

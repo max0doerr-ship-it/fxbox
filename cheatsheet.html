@@ -70,7 +70,7 @@
     <div class="box red">
       <h3>PANIC</h3>
       <p><b id="panicTxt">Pads 4 + 8 together</b> (the right-hand column). Every effect stops at once: echo and reverb tails, rolls, build, backspin and vinyl stop.</p>
-      <p>FILTER and CRUSH switch off too. Turn either knob to bring it back. Let go of the pads before playing them again.</p>
+      <p id="panicMore">FILTER and CRUSH switch off too. Turn either knob to bring it back. Let go of the pads before playing them again.</p>
     </div>
     <div class="box">
       <h3>STAYING IN TIME</h3>
@@ -80,11 +80,11 @@
         <li>Click <b>Link</b> at the top left of Serato.</li>
         <li>Press <b>LINK</b> on the playing deck. The hub shows <b>SYNC: LINK</b>.</li>
       </ol>
-      <p style="margin-top:6px"><b>No Link?</b> fxbox listens to the music and finds the beat itself (<b>LISTENING</b>). Or press TAP / type the BPM in the hub.</p>
+      <p style="margin-top:6px" id="nolink"><b>No Link?</b> fxbox listens to the music and finds the beat itself (<b>LISTENING</b>). Or press TAP / type the BPM in the hub.</p>
     </div>
     <div class="box">
       <h3>GOOD TO KNOW</h3>
-      <ul>
+      <ul id="good">
         <li>ECHO OUT, BACKSPIN and VINYL STOP wait for the next beat, then fire. The track comes back when you let go.</li>
         <li>Echo and reverb keep ringing after you let go.</li>
         <li>Works while Serato is in front. The hub can stay closed.</li>
@@ -100,7 +100,7 @@ const CFG = /*CONFIG*/null || {
   knobs: ["FILTER","ECHO TIME","FEEDBACK","FX LEVEL","ROLL LEN","VERB SIZE","BUILD LEN","CRUSH"],
   padNotes: [36,37,38,39,40,41,42,43], knobCCs: [70,71,72,73,74,75,76,77]
 };
-const PAD_HELP = {
+const PAD_HELP = CFG.padHelp || {
   "ECHO": "Beat-timed echo. Tails ring on after you let go.",
   "REVERB": "Big wash of reverb. Tails ring on.",
   "ROLL": "Repeats a slice on the beat. Length from knob 5.",
@@ -110,7 +110,7 @@ const PAD_HELP = {
   "BACKSPIN": "On the next beat: spins the record back.",
   "VINYL STOP": "On the next beat: turntable powers down."
 };
-const KNOB_HELP = {
+const KNOB_HELP = CFG.knobHelp || {
   "FILTER": ["left: low-pass", "middle: off · right: high-pass"],
   "ECHO TIME": ["1/4, 1/2, 3/4, 1 beat", ""],
   "FEEDBACK": ["how long echoes repeat", ""],
@@ -134,6 +134,18 @@ const panicPads = [3, 7];
     `<i>PAD ${i + 1}${panicPads.includes(i) ? " · PANIC with " + (i === 3 ? "8" : "4") : ""}</i><b>${esc(n)}</b><span>${esc(PAD_HELP[n] || "")}</span>`));
 });
 document.getElementById("panicTxt").textContent = CFG.panic;
+if (CFG.engine === "serato") {
+  document.querySelector("#panicTxt").parentElement.lastChild.textContent =
+    " (the right-hand column). Everything fxbox switched on in Serato goes off at once: FX, rolls, reverse and stems.";
+  document.getElementById("panicMore").textContent = "Let go of the pads before playing them again.";
+  document.getElementById("sub").textContent = "Akai LPD8 MK2, program 1, pads in NOTE mode. The LPD8 drives Serato's own effects through fxbox. One fixed layout.";
+  document.getElementById("nolink").innerHTML = "<b>No Link?</b> Press TAP on the beat in the hub, or type the BPM.";
+  document.getElementById("good").innerHTML =
+    "<li>K8 picks the deck: left = deck 1, right = deck 2.</li>" +
+    "<li>BUILD and ECHO OUT follow Serato's beat when Link is on, else your TAP / typed BPM.</li>" +
+    "<li>Two pads can share an effect: letting go of one doesn't switch off the other.</li>" +
+    "<li>Works while Serato is in front. The hub can stay closed.</li>";
+}
 document.getElementById("foot").textContent =
   `fxbox ${CFG.version ? "v" + CFG.version : ""} · pads send notes ${CFG.padNotes[0]}–${CFG.padNotes[7]}, knobs send CC ${CFG.knobCCs[0]}–${CFG.knobCCs[7]}`;
 document.getElementById("print").onclick = () => window.print();

@@ -178,6 +178,99 @@ def test_render():
     os.remove(path)
 
 
+# ---------------------------------------------------------------------------
+# Serato mode: the LPD8 drives Serato over MIDI
+# ---------------------------------------------------------------------------
+
+import serato as se  # noqa: E402
+
+
+def brain():
+    c = fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    out = []
+    b = se.Brain(c, out.append, se.Clock(bpm=120.0))
+    return c, b, out
+
+
+def test_serato_toggles_shared():
+    """ECHO and ECHO OUT share Serato's echo: it goes off only when both are let go."""
+    c, b, out = brain()
+    c.pad(0, True, "lpd8")
+    b.tick()
+    assert out == [("note_on", 13, 0, 127), ("note_off", 13, 0, 0)], out
+    out.clear()
+    c.pad(4, True, "lpd8")
+    c.pad(0, False, "lpd8")
+    b.tick()
+    assert not [m for m in out if m[2] == 0], "echo switched while ECHO OUT holds it"
+    c.pad(4, False, "lpd8")
+    b.tick(time.perf_counter() + 1)
+    assert ("note_on", 13, 0, 127) in out and not b.state
+
+
+def test_serato_build_rolls_shrink():
+    c, b, out = brain()
+    c.knob(5, 0.0)                                 # BUILD LEN: 2 bars = 8 beats
+    c.pad(5, True, "lpd8")
+    t0 = c.stamp_snapshot()["BUILD"]
+    rolls = []
+    for i in range(0, 90):
+        b.tick(t0 + i * 0.05)                      # 4.5 s at 120 BPM = 9 beats
+        held = [k for (d, k) in b.state if k.startswith("ROLL")]
+        assert len(held) == 1, held                # one roll at a time
+        if not rolls or rolls[-1] != held[0]:
+            rolls.append(held[0])
+    assert rolls == ["ROLL4", "ROLL3", "ROLL2", "ROLL1", "ROLL0"], rolls
+    assert b.cc[(0, "FX3D")] == round(127 * c.knobs[2])
+    c.pad(5, False, "lpd8")
+    b.tick(t0 + 5)
+    assert not b.state, b.state
+
+
+def test_serato_echo_out_on_the_beat():
+    c, b, out = brain()
+    b.clock.anchor = 100.0                         # beats at 100.0, 100.5, 101.0 ...
+    c.pad(4, True, "lpd8")
+    c.stamps["ECHO OUT"] = 100.3                   # pressed 0.6 of a beat in
+    b.tick(100.3)
+    assert b.state == {(0, "FX1"): True}, b.state  # echo now, track still playing
+    b.tick(100.49)
+    assert (0, "STEM DRUMS") not in b.state
+    b.tick(100.5)                                  # next beat: track cuts out
+    assert all((0, "STEM " + s) in b.state for s in se.STEMS), b.state
+
+
+def test_serato_panic_and_deck():
+    c, b, out = brain()
+    for i in (0, 1, 2, 6, 7):
+        c.pad(i, True, "lpd8")
+    b.tick()
+    assert len(b.state) >= 5
+    c.knob(7, 1.0)                                 # K8 to deck 2: deck 1 lets go
+    b.tick()
+    assert b.state and all(d == 1 for d, _ in b.state), b.state
+    assert all(m[1] == 14 for m in out[-6:] if m[0] == "note_on")
+    c.pad(3, True, "lpd8")
+    c.pad(7, True, "virtual")                      # PANIC
+    b.tick()
+    assert not b.state, b.state
+
+
+def test_serato_setup_steps():
+    sent = []
+    st = se.Setup(sent.append)
+    st.start(1)
+    st.pad(0)
+    assert sent == [("note_on", 14, 0, 127), ("note_off", 14, 0, 0)], sent
+    st.pad(1)
+    sent.clear()
+    st.pad(0)
+    assert sent and all(m[0] == "control_change" for m in sent)
+    for _ in range(40):
+        st.pad(1)
+    assert not st.active                           # past the last step: done
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 
 
