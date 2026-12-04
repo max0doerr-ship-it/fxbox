@@ -132,6 +132,8 @@ DEFAULTS = {
     "tempo": "auto",         # "auto": Serato Link, else find the beat in the music
     "manual_bpm": 124.0,     # used when tempo is "manual" (tap or type)
     "serato_mapped": False,  # the one-time Serato mapping has been done
+    "lights_done": False,    # the LPD8's pad-light programs have been written once
+    "stem_light": "",        # Serato's stem button light: "in" = lit while playing, "out" = lit while out, "" = not learned yet
 }
 
 
@@ -508,7 +510,7 @@ class Hub:
         import midicable
         if midicable.available():
             try:
-                self.serato_out = midicable.Cable()
+                self.serato_out = midicable.Cable(on_receive=self._from_serato)
                 self.info = "LPD8 → fxbox → \"fxbox\" MIDI port → Serato"
                 return True
             except Exception as e:
@@ -531,6 +533,21 @@ class Hub:
             return False
         self.info = f"LPD8 → fxbox → {port} → Serato"
         return True
+
+    def _from_serato(self, data):
+        """Serato lit or unlit a mapped button on fxbox's port."""
+        hit = se.heard_from_serato(data)
+        b = self.brain
+        if hit and b is not None:
+            b.heard(*hit)
+
+    def _learned_light(self, lit_means_out):
+        self.settings["stem_light"] = "out" if lit_means_out else "in"
+        log.info("Serato's stem lights: lit = stem %s", self.settings["stem_light"])
+        try:
+            save_settings(self.settings)
+        except Exception as e:
+            log.warning("couldn't save settings: %s", e)
 
     def say(self, level, text, seconds=30):
         """A one-off message in the status area (clears itself)."""
@@ -606,6 +623,9 @@ class Hub:
         clock = se.Clock(self.link, self.settings.get("manual_bpm", fx.DEFAULT_BPM))
         self.brain = se.Brain(self.controls, self._send, clock,
                               layout=self.settings.get("layout", "fx"))
+        light = self.settings.get("stem_light", "")
+        self.brain.lit_means_out = {"out": True, "in": False}.get(light)
+        self.brain.on_learn = self._learned_light
         self._apply_sync()
         self.brain.run()
         self.running = True
@@ -1034,6 +1054,8 @@ class Hub:
                 v = bool(v)
             if k == "sync_nudge":
                 v = int(max(-80, min(80, int(v))))
+            if k == "stem_light" and v not in ("", "in", "out"):
+                continue
             if k == "tempo" and v not in ("auto", "manual"):
                 continue
             if k == "manual_bpm":
@@ -1248,6 +1270,9 @@ def make_handler(hub, shutdown):
                     ok, msg = lpd8.write_programs(hub.settings["midi_name"])
                     log.info("LPD8 lights: %s", msg)
                     hub.say("ok" if ok else "error", msg)
+                    if ok and not hub.settings.get("lights_done"):
+                        hub.settings["lights_done"] = True
+                        save_settings(hub.settings)
                 elif p == "/api/panic":
                     hub.controls.panic()
                     if hub.brain is not None:

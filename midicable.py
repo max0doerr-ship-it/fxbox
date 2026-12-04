@@ -56,7 +56,7 @@ class Cable:
 
     virtual = True
 
-    def __init__(self, name=PORT_NAME):
+    def __init__(self, name=PORT_NAME, on_receive=None):
         dll, err = _dll()
         if dll is None:
             raise OSError(err)
@@ -64,7 +64,16 @@ class Cable:
         self.name = name
         cb_type = ctypes.WINFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(ctypes.c_ubyte),
                                      ctypes.c_uint32, ctypes.c_void_p)
-        self._cb = cb_type(lambda port, data, length, inst: None)   # ignore what comes back
+        self.on_receive = on_receive
+
+        def got(port, data, length, inst):
+            # what Serato sends back to the port (its button lights)
+            if self.on_receive and data and length:
+                try:
+                    self.on_receive(bytes(data[:min(length, 3)]))
+                except Exception:
+                    pass
+        self._cb = cb_type(got)
         create = dll.virtualMIDICreatePortEx2
         create.restype = ctypes.c_void_p
         create.argtypes = [ctypes.c_wchar_p, cb_type, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32]

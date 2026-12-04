@@ -81,6 +81,8 @@ for _n in STEM_PADS:
 # key: (kind, number, label, where to click in Serato)
 #   kind "toggle": Serato switches on/off each press, "hold": on while held,
 #   "knob": a CC
+LIGHT = (" Then press L on the keyboard (turns its light on), so Serato tells fxbox "
+         "when this stem is switched on the GRV6 too.")
 TARGETS = collections.OrderedDict([
     ("FX1",   ("toggle", 0, "Echo",    "FX unit {u}: the on/off button of slot 1. Pick Echo in that slot first.")),
     ("FX2",   ("toggle", 1, "Reverb",  "FX unit {u}: the on/off button of slot 2. Pick Reverb in that slot first.")),
@@ -92,10 +94,10 @@ TARGETS = collections.OrderedDict([
     ("ROLL3", ("hold",  13, "Roll 1/2",  "Deck {d}: loop roll 1/2.")),
     ("ROLL4", ("hold",  14, "Roll 1",    "Deck {d}: loop roll 1 beat.")),
     ("CENSOR", ("hold", 20, "Reverse",   "Deck {d}: Censor.")),
-    ("STEM VOCALS", ("toggle", 30, "Vocals off", "Deck {d}: the Vocals stem button.")),
-    ("STEM MELODY", ("toggle", 31, "Melody off", "Deck {d}: the Melody stem button.")),
-    ("STEM BASS",   ("toggle", 32, "Bass off",   "Deck {d}: the Bass stem button.")),
-    ("STEM DRUMS",  ("toggle", 33, "Drums off",  "Deck {d}: the Drums stem button.")),
+    ("STEM VOCALS", ("toggle", 30, "Vocals off", "Deck {d}: the Vocals stem button." + LIGHT)),
+    ("STEM MELODY", ("toggle", 31, "Melody off", "Deck {d}: the Melody stem button." + LIGHT)),
+    ("STEM BASS",   ("toggle", 32, "Bass off",   "Deck {d}: the Bass stem button." + LIGHT)),
+    ("STEM DRUMS",  ("toggle", 33, "Drums off",  "Deck {d}: the Drums stem button." + LIGHT)),
     ("LVL VOCALS", ("knob", 10, "Vocals level", "Deck {d}: the Vocals stem level.")),
     ("LVL MELODY", ("knob", 11, "Melody level", "Deck {d}: the Melody stem level.")),
     ("LVL BASS",   ("knob", 12, "Bass level",   "Deck {d}: the Bass stem level.")),
@@ -118,6 +120,21 @@ def message_for(deck, key, on=True, value=None):
     if kind == "toggle":            # a tap: press and release
         return [("note_on", ch, num, 127), ("note_off", ch, num, 0)]
     return [("note_on", ch, num, 127) if on else ("note_off", ch, num, 0)]
+
+
+STEM_NOTES = {TARGETS["STEM " + st][1]: "STEM " + st for st in STEMS}
+
+
+def heard_from_serato(data):
+    """Raw MIDI bytes Serato sent back to fxbox's port -> (deck, key, lit) for
+    a stem button's light, else None. Serato lights a mapped button on the
+    same channel and note it was mapped with (127 on, 0 off)."""
+    if len(data) < 3:
+        return None
+    kind, ch, note, vel = data[0] & 0xF0, data[0] & 15, data[1], data[2]
+    if kind not in (0x90, 0x80) or ch not in CHANNELS or note not in STEM_NOTES:
+        return None
+    return CHANNELS.index(ch), STEM_NOTES[note], kind == 0x90 and vel > 0
 
 
 def describe(msg):
@@ -221,6 +238,14 @@ class Brain:
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.wake = threading.Event()    # poke(): a pad or knob moved, act now
+        # Following Serato: Serato lights each mapped stem button. Which way
+        # round (lit = stem playing, or lit = stem out) fxbox learns from its
+        # own presses, then it follows changes made on the GRV6 too.
+        self.lit_means_out = None        # None until learned
+        self.on_learn = None             # callback(lit_means_out) to save it
+        self.expect = {}                 # (deck, key) -> (out, time) after fxbox flips a stem
+        self.learn_votes = []
+        self.heard_at = 0.0              # last time Serato said anything
 
     # ---- sending --------------------------------------------------------------
     def _emit(self, deck, key, on=True, value=None):
@@ -233,6 +258,7 @@ class Brain:
             txt = f"{label} {round(100 * value / 127)}%"
         elif key.startswith("STEM "):
             txt = f"{key[5:].lower()} {'out' if on else 'back in'}"
+            self.expect[(deck, key)] = (on, time.monotonic())
         else:
             txt = f"{label} {'on' if on else 'off'}"
         self.out_log.appendleft({"t": time.time(), "src": "SERATO",
@@ -368,6 +394,56 @@ class Brain:
                     pass
             self.state.clear()
 
+    def heard(self, deck, key, lit, now=None):
+        """Serato's light for a stem button changed. Returns True when fxbox
+        took it on (a change made in Serato or on the GRV6)."""
+        now = time.monotonic() if now is None else now
+        dk = (deck, key)
+        with self.lock:
+            self.heard_at = now
+            exp = self.expect.pop(dk, None)
+            if exp is not None and now - exp[1] < 1.0:
+                # the answer to fxbox's own press: learn which way round
+                vote = lit == exp[0]
+                self.learn_votes = (self.learn_votes + [vote])[-2:]
+                if (len(self.learn_votes) == 2 and self.learn_votes[0] == vote
+                        and self.lit_means_out != vote):
+                    self.lit_means_out = vote
+                    if self.on_learn:
+                        try:
+                            self.on_learn(vote)
+                        except Exception:
+                            pass
+                return False
+            if self.lit_means_out is None:
+                return False                 # can't tell yet which way round
+            out = lit == self.lit_means_out
+            if out == (dk in self.state):
+                return False
+            if out:
+                self.state[dk] = True
+                self.latched.add(dk)         # stays out until switched back
+            else:
+                self.state.pop(dk, None)
+                self.latched.discard(dk)
+            self.out_log.appendleft({"t": time.time(), "src": "SERATO",
+                                     "msg": f"deck {deck + 1}: {key[5:].lower()} "
+                                            f"{'out' if out else 'back in'} (in Serato)"})
+        self.poke()
+        return True
+
+    def stems(self):
+        """Which stems are out on each deck, as fxbox believes Serato has them."""
+        with self.lock:
+            return [{st: (d, "STEM " + st) in self.state for st in STEMS} for d in (0, 1)]
+
+    def following(self):
+        """'yes' once fxbox follows Serato's stem buttons, 'learning' while it
+        hears Serato but hasn't learned the light yet, else 'no'."""
+        if self.lit_means_out is not None and self.heard_at:
+            return "yes"
+        return "learning" if self.heard_at else "no"
+
     def poke(self):
         """A pad or knob changed: tick straight away instead of waiting."""
         self.wake.set()
@@ -407,13 +483,16 @@ class Brain:
                           for (d, key) in sorted(self.state)]
             else:
                 active = [TARGETS[key][2] for (d, key) in sorted(self.state) if d == self.deck]
+            fx_on = [[TARGETS[key][2] for (d, key) in sorted(self.state)
+                      if d == i and not key.startswith("STEM ")] for i in (0, 1)]
         return {"bpm": self.bpm, "mode": self.clock.mode(), "beat": self.beat, "page": 0,
                 "held": (list(self.c.snapshot()) if self.layout == "fx" else
                          [n for n in STEM_PADS if stem_pad(n) in self.latched
                           or n in self.c.snapshot()]),
                 "armed": None,
                 "knobs": list(self.c.knobs), "level": 0, "active": active,
-                "labels": self.labels(), "deck": self.deck + 1}
+                "labels": self.labels(), "deck": self.deck + 1,
+                "stems": self.stems(), "following": self.following(), "fx_on": fx_on}
 
 
 def fx_log(text):

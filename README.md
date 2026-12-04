@@ -47,7 +47,9 @@ The **Test pad** in the hub (show or hide it with the Test pad button) and the p
 
 What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. CC 2 is FX slot 3's depth (BUILD) and CC 10–13 the four stem levels.
 
-FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off. If you also switch one by hand on the GRV6 while fxbox holds it, they can get out of step. Press it once by hand to fix it.
+FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off.
+
+**Following the GRV6:** Serato lights a mapped button by sending a message back to the **fxbox** port. With **Setup > MIDI > Enable output lighting** ticked and **L** pressed while mapping each stem button, fxbox hears when a stem is switched in Serato or on the GRV6 and keeps in step. It learns which way round the light works the first two times you switch a stem from the LPD8, then remembers it. This only works on fxbox's own "fxbox" port (a loopMIDI port would echo fxbox's own messages back). The LPD8's own pad lights can't follow it. FX slots are not followed: if you switch one by hand while fxbox holds it, press it once more by hand.
 
 ## The layout
 

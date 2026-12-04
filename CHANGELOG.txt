@@ -44,7 +44,21 @@ Press Stop, then Update in fxbox.
         steps leave the stem levels at full.
       - The hub's PANIC button works on the stem pads too.
       - Clearer, shorter Serato setup card. Messages clear by themselves.
-  - 4 more self-tests (19 in all).
+  - fxbox follows Serato's stems: switch a stem on the GRV6 (or in
+    Serato) and fxbox knows. The hub shows it, and the next pad hit does
+    the right thing instead of getting out of step. It uses the lights
+    Serato sends back for mapped buttons: in Serato tick Setup > MIDI >
+    Enable output lighting, and press L on the keyboard when mapping
+    each stem button. fxbox learns which way round the light works after
+    you switch a stem on the LPD8 twice, then remembers it. (The LPD8's
+    own pad lights can't follow, because a computer can't light them.)
+  - New look for the hub: a big Effects / Stems switch at the top (same
+    as the LPD8's buttons), both decks with each stem ON or OUT and its
+    level, which deck the effect pads are on, one LPD8 panel that shows
+    the real pads and knobs and doubles as the test pad, a tempo card,
+    and a setup checklist (cable, LPD8, pad lights, mapping, Link,
+    following Serato). Works in a narrow window too.
+  - 5 more self-tests (20 in all).
 
 
 VERSION 4.0  (4 Dec 2026)  -  the LPD8 drives Serato, no interface

@@ -324,6 +324,46 @@ def test_serato_stems_layouts():
     assert not b.state, b.state
 
 
+def test_follows_serato_stems():
+    """Serato lights the stem buttons back on fxbox's port. fxbox learns which
+    way round from two of its own presses, then follows changes made in
+    Serato or on the GRV6 without sending anything."""
+    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    out = []
+    b = se.Brain(c, out.append, se.Clock(), layout="stems")
+    learned = []
+    b.on_learn = learned.append
+    assert se.heard_from_serato(bytes([0x9D, 32, 127])) == (0, "STEM BASS", True)
+    assert se.heard_from_serato(bytes([0x8E, 30, 0])) == (1, "STEM VOCALS", False)
+    assert se.heard_from_serato(bytes([0x9D, 0, 127])) is None      # an FX button
+    assert se.heard_from_serato(bytes([0x93, 32, 127])) is None     # another channel
+    # before learning, Serato's lights change nothing
+    assert not b.heard(0, "STEM DRUMS", True) and not b.state
+    assert b.following() == "learning"
+    hit = lambda i: fx.handle_midi(c, "program_change", program=fx.PAD_PROGS[i])
+    hit(6); b.tick()                               # L BASS out ...
+    b.heard(0, "STEM BASS", False)                 # ... Serato's light goes off
+    hit(6); b.tick()                               # back in ...
+    b.heard(0, "STEM BASS", True)                  # ... light on: lit = playing
+    assert learned == [False] and b.following() == "yes", learned
+    out.clear()
+    assert b.heard(1, "STEM DRUMS", False)         # GRV6: deck 2 drums out
+    assert (1, "STEM DRUMS") in b.state and not out
+    assert b.stems()[1]["DRUMS"] and not b.stems()[0]["DRUMS"]
+    b.tick()
+    assert not out, out                            # nothing echoed back
+    hit(3); b.tick()                               # the pad brings them back
+    assert out == [("note_on", 14, 33, 127), ("note_off", 14, 33, 0)], out
+    assert b.heard(0, "STEM VOCALS", False)        # GRV6: deck 1 vocals out
+    b.layout = "fx"                                # stays out on the effect pads
+    c.pad_names = list(se.PADS)
+    b.tick()
+    assert (0, "STEM VOCALS") in b.state
+    assert b.heard(0, "STEM VOCALS", True)         # GRV6: back in
+    out.clear(); b.tick()
+    assert (0, "STEM VOCALS") not in b.state and not out
+
+
 def test_serato_knobs_split():
     """K1-K4 = deck 1 stem levels, K5-K8 = deck 2, vocals/melody/bass/drums."""
     c, b, out = brain()

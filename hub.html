@@ -7,158 +7,203 @@
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="/icon.png">
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#0e0f12">
+<meta name="theme-color" content="#0c0d10">
 <style>
   :root {
-    --bg: #0e0f12; --card: #16181c; --card2: #1b1d22; --edge: #25282e; --edge2: #31353d;
-    --text: #eceef2; --dim: #8b919c; --faint: #5d636e;
-    --red: #ff3d5a; --amber: #ffb020; --green: #3ddc84; --blue: #4aa8ff; --field: #1f2227;
-    --r: 14px;
+    --bg: #0c0d10; --card: #14161a; --card2: #1a1c21; --edge: #23262c; --edge2: #2f333b; --field: #1d2025;
+    --text: #eef0f3; --dim: #8d939e; --faint: #5b616b;
+    --red: #ff3d5a; --amber: #ffb020; --green: #3ddc84; --blue: #4aa8ff;
+    --vocals: #2f7bff; --melody: #19c98a; --bass: #ff9a1f; --drums: #b04dff;
+    --r: 16px; --mono: "Cascadia Mono", ui-monospace, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text);
     font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased; }
   ::selection { background: rgba(255,61,90,.35); }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px 36px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px 40px; }
+  .hidden { display: none !important; }
 
-  /* top bar */
-  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px;
-    padding: 14px 0; margin-bottom: 4px; background: linear-gradient(var(--bg) 75%, rgba(14,15,18,0)); }
+  /* ---- top bar ---- */
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    padding: 14px 0 12px; background: linear-gradient(var(--bg) 80%, rgba(12,13,16,0)); }
   .brand { display: flex; align-items: center; gap: 10px; }
   .brand svg { width: 30px; height: 30px; display: block; }
   .logo { font-weight: 800; letter-spacing: .14em; font-size: 18px; }
   .logo span { color: var(--red); }
   .ver { color: var(--faint); font-size: 11px; font-weight: 600; border: 1px solid var(--edge2); border-radius: 20px; padding: 1px 8px; }
   .spacer { flex: 1; }
-  .state { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--dim);
-    background: var(--card); border: 1px solid var(--edge); border-radius: 20px; padding: 5px 12px 5px 10px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #555; }
+  .state { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--dim); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #555; flex-shrink: 0; }
   .dot.on { background: var(--green); box-shadow: 0 0 10px var(--green); }
-  .dot.warn { background: var(--amber); }
   .dot.err { background: var(--red); }
 
   button, select, input { font: inherit; color: var(--text); }
-  .btn { background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; height: 36px; padding: 0 14px;
-    cursor: pointer; font-weight: 600; font-size: 13px; transition: border-color .12s, background .12s; }
+  .btn { background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; height: 34px; padding: 0 13px;
+    cursor: pointer; font-weight: 600; font-size: 13px; transition: border-color .12s, background .12s; white-space: nowrap; }
   .btn:hover { border-color: #4a4f59; background: #252830; }
-  .btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-  .btn.big { height: 40px; font-size: 15px; font-weight: 700; padding: 0 22px; border-radius: 10px; min-width: 120px; }
+  .btn:focus-visible, select:focus-visible, input:focus-visible, .mode button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .btn.big { height: 40px; font-size: 15px; font-weight: 700; padding: 0 22px; border-radius: 10px; min-width: 110px; }
   .btn.go { background: var(--green); border-color: var(--green); color: #04140a; }
   .btn.go:hover { background: #5be59a; }
   .btn.stop { background: var(--red); border-color: var(--red); color: #fff; }
   .btn.stop:hover { background: #ff5a72; }
   .btn.ghost { background: transparent; }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  .btn.sel { background: var(--amber); border-color: var(--amber); color: #1a1200; }
   .btn:disabled { opacity: .5; cursor: default; }
 
-  /* status */
-  .status { background: var(--card); border: 1px solid var(--edge); border-radius: var(--r); padding: 8px 16px; margin-bottom: 16px; }
-  .status div { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; font-size: 13px; }
-  .status i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; position: relative; top: 0; }
+  /* the big mode switch: mirrors the LPD8's own buttons */
+  .mode { display: flex; background: var(--card); border: 1px solid var(--edge); border-radius: 12px; padding: 4px; gap: 4px; }
+  .mode button { border: 0; background: none; border-radius: 9px; padding: 6px 16px; cursor: pointer; color: var(--dim); text-align: left; }
+  .mode b { display: block; font-size: 14px; letter-spacing: .02em; }
+  .mode small { display: block; font-size: 11px; color: var(--faint); font-weight: 600; letter-spacing: .04em; }
+  .mode button.sel { background: #2a2e36; color: var(--text); }
+  .mode button.sel small { color: var(--amber); }
+
+  /* status line */
+  .status { margin: 0 0 16px; display: grid; gap: 6px; }
+  .status div { display: flex; align-items: baseline; gap: 10px; font-size: 13px; padding: 8px 14px; border-radius: 10px;
+    background: var(--card); border: 1px solid var(--edge); }
+  .status i { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .status .ok i { background: var(--green); } .status .ok { color: var(--green); font-weight: 600; }
-  .status .warn i { background: var(--amber); } .status .warn { color: #ffd68a; }
-  .status .error i { background: var(--red); } .status .error { color: #ffb3bf; font-weight: 600; }
+  .status .warn i { background: var(--amber); } .status .warn { color: #ffd68a; border-color: rgba(255,176,32,.35); }
+  .status .error i { background: var(--red); } .status .error { color: #ffb3bf; font-weight: 600; border-color: rgba(255,61,90,.5); background: rgba(255,61,90,.08); }
   .status .info i { background: var(--blue); } .status .info { color: #a9d6ff; }
-  .status.down { border-color: rgba(255,61,90,.6); background: rgba(255,61,90,.1); }
 
   /* layout */
-  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .col { display: grid; gap: 16px; min-width: 0; }
   .card { background: var(--card); border: 1px solid var(--edge); border-radius: var(--r); padding: 18px 20px; min-width: 0; }
   .card h2 { margin: 0 0 14px; font-size: 11px; letter-spacing: .14em; color: var(--dim); font-weight: 700; text-transform: uppercase;
-    display: flex; align-items: baseline; gap: 10px; }
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
   .card h2 small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--faint); font-size: 12px; }
-  .c4 { grid-column: span 4; } .c5 { grid-column: span 5; } .c6 { grid-column: span 6; }
-  .c7 { grid-column: span 7; } .c8 { grid-column: span 8; } .c12 { grid-column: span 12; }
-  .stack { display: grid; gap: 16px; align-content: start; }
+  .note { color: var(--dim); font-size: 12px; }
+  .note b { color: var(--text); font-weight: 600; }
 
-  /* now tiles */
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-  .tile { background: var(--card2); border: 1px solid var(--edge); border-radius: 12px; padding: 12px 14px; min-width: 0; }
-  .tile .k { font-size: 10.5px; color: var(--dim); letter-spacing: .12em; font-weight: 700; }
-  .tile .v { font-size: 24px; font-weight: 700; font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; white-space: nowrap;
-    overflow: hidden; text-overflow: ellipsis; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .tile .s { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .bpm { color: var(--amber); }
-  .beats { display: flex; gap: 5px; margin-top: 6px; }
-  .beats i { width: 10px; height: 10px; border-radius: 50%; background: #2c2f36; transition: background .05s; }
-  .beats i.on { background: var(--amber); box-shadow: 0 0 8px rgba(255,176,32,.6); }
-  .meter { height: 6px; background: #202329; border-radius: 4px; overflow: hidden; margin-top: 14px; }
-  .meter b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red)); transition: width .08s; }
-  .tempoctl { display: flex; gap: 6px; margin-top: 10px; }
-  .btn.sm { height: 26px; padding: 0 9px; font-size: 11px; font-weight: 700; border-radius: 7px; letter-spacing: .04em; }
-  .btn.sm.sel { background: var(--amber); border-color: var(--amber); color: #1a1200; }
-  .tempoctl input { width: 66px; height: 26px; background: var(--field); border: 1px solid var(--edge2); border-radius: 7px; padding: 0 7px;
-    font: 12px "Cascadia Mono", ui-monospace, Consolas, monospace; }
+  /* ---- decks ---- */
+  .deck { display: grid; grid-template-columns: 128px 1fr; gap: 14px; align-items: start; padding: 14px 0; }
+  .deck + .deck { border-top: 1px solid var(--edge); }
+  .deck:first-of-type { padding-top: 2px; } .deck:last-of-type { padding-bottom: 2px; }
+  .dhead { display: flex; flex-direction: column; gap: 6px; }
+  .dname { font-size: 20px; font-weight: 800; letter-spacing: .04em; }
+  .dside { font-size: 11px; color: var(--faint); font-weight: 700; letter-spacing: .1em; }
+  .fxtag { font-size: 11px; font-weight: 700; color: var(--faint); border: 1px dashed var(--edge2); border-radius: 20px; padding: 2px 8px; align-self: flex-start; }
+  .fxtag { white-space: nowrap; }
+  .fxtag.here { color: #1a1200; background: var(--amber); border: 1px solid var(--amber); }
+  .fxon { font-size: 12px; color: var(--red); font-weight: 700; min-height: 18px; }
+  .stems { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .stem { --c: var(--vocals); position: relative; border-radius: 12px; padding: 10px 12px 11px; background: var(--card2);
+    border: 1px solid var(--edge); overflow: hidden; transition: border-color .1s, background .1s; }
+  .stem::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--c); }
+  .stem .nm { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .stem .st { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; color: var(--c); }
+  .stem .pad { font-size: 10.5px; color: var(--faint); margin-top: 2px; }
+  .stem .lvl { height: 5px; background: #262930; border-radius: 3px; margin-top: 9px; overflow: hidden; }
+  .stem .lvl b { display: block; height: 100%; background: var(--c); border-radius: 3px; transition: width .08s; }
+  .stem.out { background: rgba(255,61,90,.09); border-color: rgba(255,61,90,.55); }
+  .stem.out::before { background: var(--red); }
+  .stem.out .st { color: var(--red); }
+  .stem.out .lvl b { opacity: .3; }
+  .s-vocals { --c: var(--vocals); } .s-melody { --c: var(--melody); } .s-bass { --c: var(--bass); } .s-drums { --c: var(--drums); }
+  .follow { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; color: var(--dim); }
 
-  /* test pad */
-  .tpad { display: grid; grid-template-columns: 1.1fr 1fr; gap: 26px; }
+  /* ---- LPD8 / test pad ---- */
+  .lpd { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; }
   .tpads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; touch-action: none; user-select: none; }
-  .tpads div { aspect-ratio: 1.35; border-radius: 10px; background: linear-gradient(#2a2d34, #25282e); border: 1px solid var(--edge2); padding: 7px 9px;
-    display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: background .05s, box-shadow .05s; }
+  .tpads div { --c: var(--red); aspect-ratio: 1.3; border-radius: 11px; background: linear-gradient(#272a31, #222429); border: 1px solid var(--edge2);
+    padding: 7px 9px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; min-width: 0;
+    transition: background .05s, box-shadow .05s; }
   .tpads div:hover { border-color: #4a4f59; }
-  .tpads .n { font-size: 10px; color: var(--faint); font-weight: 600; } .tpads .l { font-size: 12px; font-weight: 800; color: var(--red); letter-spacing: .03em; }
-  .tpads div.on { background: var(--red); box-shadow: 0 0 20px rgba(255,61,90,.5); border-color: var(--red); }
+  .tpads .n { font-size: 10px; color: var(--faint); font-weight: 700; }
+  .tpads .l { font-size: 11.5px; font-weight: 800; color: var(--c); letter-spacing: .03em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+  .tpads div.on { background: var(--c); box-shadow: 0 0 20px color-mix(in srgb, var(--c) 55%, transparent); border-color: var(--c); }
   .tpads div.on .l, .tpads div.on .n { color: #fff; }
-  .tknobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 14px; align-content: start; }
-  .tknobs label { font-size: 11px; color: var(--dim); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .tknobs input { width: 100%; accent-color: var(--amber); }
-  .panicbtn { margin-top: 10px; width: 100%; height: 38px; background: rgba(255,61,90,.1); border: 1px solid rgba(255,61,90,.7); color: #ffb3bf;
-    border-radius: 10px; font-weight: 800; letter-spacing: .12em; font-size: 12px; cursor: pointer; user-select: none; touch-action: none; }
-  .panicbtn:hover { background: rgba(255,61,90,.18); }
+  .tpads div.out { --c: var(--red); background: rgba(255,61,90,.16); border-color: rgba(255,61,90,.7); }
+  .tknobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-content: start; }
+  .tknobs label { font-size: 10.5px; color: var(--dim); display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; overflow: hidden; font-weight: 600; }
+  .tknobs label span:first-child { overflow: hidden; text-overflow: ellipsis; }
+  .tknobs label span:last-child { color: var(--amber); font-family: var(--mono); }
+  .tknobs input { width: 100%; accent-color: var(--amber); margin: 4px 0 0; }
+  .tknobs .kn { font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .panicbtn { margin-top: 10px; width: 100%; height: 36px; background: rgba(255,61,90,.08); border: 1px solid rgba(255,61,90,.6); color: #ffb3bf;
+    border-radius: 10px; font-weight: 800; letter-spacing: .12em; font-size: 11.5px; cursor: pointer; user-select: none; touch-action: none; }
+  .panicbtn:hover { background: rgba(255,61,90,.16); }
   .panicbtn.on { background: var(--red); color: #fff; }
   .flash { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); background: var(--red); color: #fff;
     font-weight: 800; letter-spacing: .12em; padding: 10px 22px; border-radius: 10px; box-shadow: 0 8px 30px rgba(255,61,90,.5);
     opacity: 0; transition: opacity .15s; pointer-events: none; z-index: 9; }
   .flash.show { opacity: 1; }
 
-  /* live pads & knobs */
-  .pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  .pad { border-radius: 8px; background: var(--card2); border: 1px solid var(--edge); padding: 6px 8px; font-size: 11px; font-weight: 700;
-    letter-spacing: .03em; min-height: 42px; display: flex; align-items: flex-end; color: var(--red); }
-  .pad.on { background: var(--red); color: #fff; box-shadow: 0 0 14px rgba(255,61,90,.5); border-color: var(--red); }
-  .knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 8px; }
-  .knob { background: var(--card2); border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; min-width: 0; }
-  .knob .k { font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .knob .v { font-size: 12px; font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; color: var(--amber); white-space: nowrap; }
-  .knob .bar { height: 3px; background: #2a2d34; border-radius: 2px; margin-top: 5px; }
-  .knob .bar b { display: block; height: 100%; background: var(--amber); border-radius: 2px; }
+  /* ---- tempo ---- */
+  .tempo { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .bpm { font: 700 40px/1 var(--mono); color: var(--amber); font-variant-numeric: tabular-nums; }
+  .bpm small { font-size: 12px; color: var(--dim); font-family: inherit; font-weight: 600; margin-left: 4px; }
+  .beats { display: flex; gap: 6px; padding-bottom: 6px; }
+  .beats i { width: 12px; height: 12px; border-radius: 50%; background: #2a2d34; transition: background .05s; }
+  .beats i.on { background: var(--amber); box-shadow: 0 0 8px rgba(255,176,32,.6); }
+  .syncline { margin: 10px 0 12px; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+  .syncline b { font-size: 11px; letter-spacing: .1em; }
+  .tempoctl { display: flex; gap: 6px; align-items: center; }
+  .tempoctl input[type=number] { width: 74px; height: 28px; background: var(--field); border: 1px solid var(--edge2); border-radius: 8px; padding: 0 8px; font: 12px var(--mono); }
+  .nudge { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 12px; font-size: 12px; color: var(--dim); }
+  .nudge input { width: 100%; accent-color: var(--blue); }
+  .nudge span:last-child { font-family: var(--mono); min-width: 64px; text-align: right; }
 
-  /* MIDI log */
-  .log { font: 12px/1.7 "Cascadia Mono", ui-monospace, Consolas, monospace; height: 196px; overflow: auto; }
-  .log div { display: flex; gap: 12px; white-space: nowrap; border-bottom: 1px solid #1d2025; }
-  .log .src { width: 64px; flex-shrink: 0; color: var(--blue); }
+  /* ---- setup checklist ---- */
+  .checks { display: grid; gap: 2px; }
+  .chk { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--edge); }
+  .chk:first-child { border-top: 0; padding-top: 0; }
+  .chk .ic { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800;
+    background: #262930; color: var(--faint); }
+  .chk.ok .ic { background: rgba(61,220,132,.16); color: var(--green); }
+  .chk.todo .ic { background: rgba(255,176,32,.16); color: var(--amber); }
+  .chk .t { font-size: 13px; font-weight: 600; }
+  .chk .d { font-size: 12px; color: var(--dim); }
+  .chk .a { display: flex; gap: 6px; }
+  details.how { margin-top: 10px; font-size: 12.5px; color: var(--dim); }
+  details.how summary { cursor: pointer; color: var(--text); font-weight: 600; font-size: 12.5px; }
+  details.how ol { margin: 8px 0 0; padding-left: 18px; }
+  details.how li { margin-bottom: 5px; }
+  details.how b { color: var(--text); }
+  .steps { background: var(--field); border: 1px solid var(--edge2); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+  .steps .n { color: var(--amber); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+  .steps .w { font-size: 14.5px; font-weight: 600; margin: 4px 0 8px; }
+  .links { display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* ---- activity ---- */
+  .log { font: 12px/1.75 var(--mono); max-height: 190px; overflow: auto; }
+  .log div { display: flex; gap: 10px; white-space: nowrap; border-bottom: 1px solid #1c1f24; }
+  .log .src { width: 58px; flex-shrink: 0; color: var(--blue); }
   .log .src.LPD8 { color: var(--green); }
-  .log .t { color: var(--faint); min-width: 86px; flex-shrink: 0; }
+  .log .t { color: var(--faint); flex-shrink: 0; }
   .empty { color: var(--dim); font-size: 13px; }
 
-  /* settings */
-  .row { display: grid; grid-template-columns: 104px 1fr; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
+  /* ---- settings (demo engine) ---- */
+  .row { display: grid; grid-template-columns: 100px 1fr; gap: 8px 12px; align-items: center; margin-bottom: 10px; }
   .row label { color: var(--dim); font-size: 13px; }
-  select { width: 100%; height: 36px; background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; padding: 0 10px; }
+  select { width: 100%; height: 34px; background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; padding: 0 10px; }
   .seg { display: flex; background: var(--field); border: 1px solid var(--edge2); border-radius: 9px; padding: 3px; gap: 3px; }
   .seg button { flex: 1; height: 28px; background: none; border: 0; border-radius: 6px; cursor: pointer; color: var(--dim); font-weight: 600; font-size: 13px; }
   .seg button.sel { background: #343843; color: var(--text); }
-  .note { color: var(--dim); font-size: 12px; margin-top: 4px; }
   .check { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; margin-top: 10px; }
   .check input { accent-color: var(--green); }
-  input[type=range].nudge { width: 100%; accent-color: var(--blue); }
   hr.sep { border: 0; border-top: 1px solid var(--edge); margin: 14px 0; }
+  pre.text { white-space: pre-wrap; font: 12px/1.55 var(--mono); color: #c9ccd3; max-height: 360px; overflow: auto; margin: 0; }
 
-  .links { display: flex; gap: 8px; flex-wrap: wrap; }
-  pre.text { white-space: pre-wrap; font: 12px/1.55 "Cascadia Mono", ui-monospace, Consolas, monospace; color: #c9ccd3; max-height: 360px; overflow: auto; margin: 0; }
-  .hidden { display: none !important; }
-  .steps { background: var(--field); border: 1px solid var(--edge2); border-radius: 10px; padding: 12px 14px; margin: 6px 0 10px; }
-  .steps .n { color: var(--amber); font-size: 11px; font-weight: 700; letter-spacing: .08em; }
-  .steps .w { font-size: 15px; font-weight: 600; margin: 4px 0 8px; }
-  .steps ol { margin: 6px 0 0; padding-left: 18px; color: var(--dim); font-size: 13px; }
-  .steps ol li { margin-bottom: 4px; }
-  .steps b { color: var(--text); }
-  .links.tight { gap: 6px; }
-  @media (max-width: 900px) {
-    .c4, .c5, .c6, .c7, .c8 { grid-column: span 12; }
-    .tiles { grid-template-columns: repeat(2, 1fr); }
-    .tpad { grid-template-columns: 1fr; }
-    header .cheat { display: none; }
+  @media (max-width: 920px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .lpd { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 560px) {
+    .wrap { padding: 0 16px 32px; }
+    header { gap: 10px; }
+    header .cheat, .state span:last-child { display: none; }
+    .mode { order: 9; width: 100%; } .mode button { flex: 1; padding: 6px 10px; }
+    .deck { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .dhead { flex-direction: row; align-items: center; flex-wrap: wrap; }
+    .stems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tknobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -175,6 +220,10 @@
     </div>
     <div class="state"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
     <div class="spacer"></div>
+    <div class="mode" id="layout" title="Same as the LPD8's own NOTE / PROG CHNG / CC buttons">
+      <button data-v="fx"><b>Effects</b><small>NOTE</small></button>
+      <button data-v="stems"><b>Stems</b><small>PROG CHNG · CC</small></button>
+    </div>
     <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
     <button class="btn big go" id="power">Start</button>
   </header>
@@ -182,94 +231,78 @@
   <div class="status" id="status"><div class="warn"><i></i><span>Connecting to fxbox…</span></div></div>
 
   <div class="grid">
-    <section class="card c12">
-      <div class="tiles">
-        <div class="tile"><div class="k">TEMPO</div><div class="v bpm" id="bpm">—</div>
-          <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
-          <div class="tempoctl">
-            <button class="btn sm" id="tap" title="Click on the beat a few times">TAP</button>
-            <input id="bpmIn" type="number" min="50" max="220" step="0.1" title="Type the BPM">
-            <button class="btn sm" id="auto" title="Follow Serato Link, or find the beat in the music">AUTO</button>
-          </div></div>
-        <div class="tile"><div class="k">SYNC</div><div class="v" id="sync">—</div><div class="s" id="syncSub"></div></div>
-        <div class="tile"><div class="k">LPD8</div><div class="v" id="lpd">—</div><div class="s" id="lpdSub"></div></div>
-        <div class="tile"><div class="k" id="audioK">AUDIO</div><div class="v" id="cpu">—</div><div class="s" id="audioSub"></div></div>
-      </div>
-      <div class="meter"><b id="meter"></b></div>
-      <div class="note" id="info"></div>
-    </section>
-
-    <section class="card c12" id="testCard">
-      <h2>Test pad <small>a virtual LPD8 that sends exactly the same MIDI as the real one</small></h2>
-      <div class="tpad">
-        <div><div class="tpads" id="tpads"></div>
-          <button class="panicbtn" id="tpanic">PANIC · PADS 4 + 8 TOGETHER</button></div>
-        <div class="tknobs" id="tknobs"></div>
-      </div>
-      <div class="note" style="margin-top:12px">Hold pads with the mouse or keys 1–8. Drag the knob sliders; double-click one to reset it. PANIC presses pads 4 and 8 together, like on the LPD8.</div>
-    </section>
-
-    <div class="c7 stack">
-      <section class="card">
-        <h2>Pads &amp; knobs <small>live, from the LPD8 and the test pad</small></h2>
-        <div class="pads" id="pads"></div>
-        <div class="knobs" id="knobs"></div>
+    <div class="col">
+      <section class="card" id="decksCard">
+        <h2>Decks <small id="decksSub">what Serato is playing, stem by stem</small></h2>
+        <div id="decks"></div>
+        <div class="follow"><span class="dot" id="followDot"></span><span id="followText"></span></div>
       </section>
+
+      <section class="card" id="testCard">
+        <h2>LPD8 <small>live from the real one · click or use keys 1–8 to test (same MIDI)</small></h2>
+        <div class="lpd">
+          <div><div class="tpads" id="tpads"></div>
+            <button class="panicbtn" id="tpanic">PANIC · PADS 4 + 8 TOGETHER</button></div>
+          <div class="tknobs" id="tknobs"></div>
+        </div>
+      </section>
+
       <section class="card">
-        <h2>MIDI coming in</h2>
-        <div class="log" id="log"><div class="empty" style="border:0">Press a pad on the LPD8 or the test pad and it shows up here.</div></div>
+        <h2>What's happening <small>pads in, messages to Serato out</small></h2>
+        <div class="log" id="log"><div class="empty" style="border:0">Press a pad and it shows up here.</div></div>
       </section>
     </div>
 
-    <div class="c5 stack">
-      <section class="card" id="seratoCard">
-        <h2>Serato setup <small>fxbox drives Serato's own effects, no audio interface</small></h2>
-        <div class="row"><label>Mode</label>
-          <div class="seg engine">
-            <button data-v="serato">Serato's FX</button>
-            <button data-v="audio">fxbox (demo)</button>
-          </div></div>
-        <div class="row"><label>Pads</label>
-          <div class="seg" id="layout">
-            <button data-v="fx" title="LPD8 NOTE button">Effects</button>
-            <button data-v="stems" title="LPD8 PROG CHNG button: hit = stem off/on">Stems</button>
-          </div></div>
-        <div class="note" style="margin:-4px 0 12px">The LPD8's own <b>NOTE</b> button = effects, <b>PROG CHNG</b> or <b>CC</b> = stems (hit = out, hit again = back). Top row = deck 1, bottom row = deck 2.</div>
-        <div class="row"><label>To Serato via</label><div><b id="portName">—</b><div class="note" id="portNote"></div>
-          <button class="btn go hidden" id="installCable" style="margin-top:8px">Install MIDI cable</button></div></div>
-        <div class="row"><label>Pad lights</label><div><button class="btn" id="lights">Set up LPD8 lights</button>
-          <div class="note">Once. Then <b>PROGRAM + pad 2</b> on the LPD8 = stem pads, red while a stem is out. <b>PROGRAM + pad 1</b> = effect pads.</div></div></div>
-        <div id="mapIdle">
-          <div class="steps">
-            <div class="n">ONCE, BEFORE THE FIRST GIG</div>
-            <ol>
-              <li>Press <b>Install MIDI cable</b> above if it's showing (once; click Yes when Windows asks). fxbox then makes its own <b>fxbox</b> MIDI port whenever it runs.</li>
-              <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b> and make a <b>new preset</b> called fxbox.</li>
-              <li>Pick the FX for <b>FX unit 1</b> (deck 1) and <b>FX unit 2</b> (deck 2): slot 1 <b>Echo</b>, slot 2 <b>Reverb</b>, slot 3 a <b>riser</b> (high-pass filter or noise).</li>
-              <li>Click the <b>MIDI</b> button at the top left of Serato, then press <b>Start mapping</b> here.</li>
-            </ol>
-          </div>
-          <div class="links tight"><button class="btn" id="map1">Start mapping deck 1</button><button class="btn" id="map2">Deck 2</button></div>
+    <div class="col">
+      <section class="card">
+        <h2>Tempo</h2>
+        <div class="tempo">
+          <div class="bpm"><span id="bpm">—</span><small>BPM</small></div>
+          <div class="beats" id="beats"><i></i><i></i><i></i><i></i></div>
         </div>
-        <div id="mapOn" class="hidden">
-          <div class="steps">
-            <div class="n" id="mapN"></div>
-            <div class="w" id="mapWhere"></div>
-            <div class="note">In Serato, click that control, then press <b>pad 1</b> on the LPD8 (or Send). The grey box turns blue when it's mapped. <b>Pad 2</b> = next, <b>pad 3</b> = back.</div>
-          </div>
-          <div class="links tight"><button class="btn go" id="mapSend">Send (pad 1)</button><button class="btn" id="mapBack">Back</button><button class="btn" id="mapNext">Next (pad 2)</button><button class="btn" id="mapDone">Done</button></div>
+        <div class="syncline"><b id="sync">—</b><span class="note" id="syncSub"></span></div>
+        <div class="tempoctl">
+          <button class="btn sm" id="tap" title="Click on the beat a few times">TAP</button>
+          <input id="bpmIn" type="number" min="50" max="220" step="0.1" title="Type the BPM">
+          <button class="btn sm" id="auto" title="Follow Serato Link">AUTO</button>
         </div>
-        <div class="row" style="margin-top:12px"><label>Sync nudge</label>
-          <div><input type="range" class="nudge" id="nudge2" min="-80" max="80" step="5"></div></div>
-        <div class="note">fxbox connects to Serato by itself when it opens.</div>
+        <div class="nudge" title="Only if effects feel a touch early or late. Double-click to reset."><span>Nudge</span>
+          <input type="range" id="nudge" min="-80" max="80" step="5"><span id="nudgeTxt"></span></div>
       </section>
-      <section class="card" id="audioCard">
-        <h2>Audio setup</h2>
-        <div class="row"><label>Mode</label>
-          <div class="seg engine">
-            <button data-v="serato">Serato's FX</button>
-            <button data-v="audio">fxbox (demo)</button>
-          </div></div>
+
+      <section class="card" id="seratoCard">
+        <h2>Setup <small id="setupSub"></small></h2>
+        <div class="checks">
+          <div class="chk" id="ckCable"><span class="ic"></span><div><div class="t">MIDI cable to Serato</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm go hidden" id="installCable">Install</button></div></div>
+          <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm" id="rescan">Find</button></div></div>
+          <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
+          <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Mapped in Serato</div><div class="d"></div></div>
+            <div class="a"><button class="btn sm" id="map1">Deck 1</button><button class="btn sm" id="map2">Deck 2</button></div></div>
+          <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
+          <div class="chk" id="ckFollow"><span class="ic"></span><div><div class="t">Follows Serato's stems</div><div class="d"></div></div><div class="a"></div></div>
+        </div>
+        <div id="mapOn" class="steps hidden">
+          <div class="n" id="mapN"></div>
+          <div class="w" id="mapWhere"></div>
+          <div class="note">In Serato, click that control, then press <b>pad 1</b> on the LPD8 (or Send). <b>Pad 2</b> = next, <b>pad 3</b> = back.</div>
+          <div class="links" style="margin-top:10px"><button class="btn sm go" id="mapSend">Send (pad 1)</button><button class="btn sm" id="mapBack">Back</button><button class="btn sm" id="mapNext">Next (pad 2)</button><button class="btn sm" id="mapDone">Done</button></div>
+        </div>
+        <details class="how" id="how">
+          <summary>How to map Serato (once, about 5 minutes)</summary>
+          <ol>
+            <li>Press <b>Install</b> next to MIDI cable if it shows (click Yes when Windows asks).</li>
+            <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b> and make a <b>new preset</b> called fxbox.</li>
+            <li>Pick the FX for <b>FX unit 1</b> (deck 1) and <b>FX unit 2</b> (deck 2): slot 1 <b>Echo</b>, slot 2 <b>Reverb</b>, slot 3 a <b>riser</b> (high-pass filter or noise).</li>
+            <li>Click <b>MIDI</b> at the top left of Serato, then press <b>Deck 1</b> above and follow the steps. On each stem button press <b>L</b> on the keyboard too, so fxbox can follow the GRV6.</li>
+          </ol>
+        </details>
+      </section>
+
+      <section class="card hidden" id="audioCard">
+        <h2>Demo sound</h2>
         <div class="row"><label>Sound source</label>
           <div class="seg" id="source">
             <button data-v="demo">Demo beat</button>
@@ -282,27 +315,24 @@
           <option value="256">256 (recommended)</option>
           <option value="512">512 (if it crackles)</option>
           <option value="1024">1024 (safest)</option></select></div>
-        <div class="row"><label>Sync nudge</label>
-          <div><input type="range" class="nudge" id="nudge" min="-80" max="80" step="5">
-            <div class="note" id="nudgeTxt"></div></div></div>
-        <div class="note">Changes apply straight away. Pick the <b>Windows WASAPI</b> versions of your devices for the lowest delay. Only touch Sync nudge if effects feel a touch early or late against Serato (double-click it to reset).</div>
+        <div class="note" id="audioInfo"></div>
         <label class="check"><input type="checkbox" id="autostart"> Start the effects as soon as fxbox opens</label>
       </section>
+
       <section class="card">
-        <h2>More</h2>
-        <div class="links">
-          <button class="btn" id="toggleTest">Hide test pad</button>
-          <button class="btn" id="showLog">Changelog</button>
-          <button class="btn" id="showErr">Error log</button>
-          <button class="btn" id="rescan">Find LPD8</button>
-        </div>
-        <hr class="sep">
-        <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="quit">Quit fxbox</button></div>
+        <h2>fxbox</h2>
+        <div class="row"><label>Sound from</label>
+          <div class="seg engine">
+            <button data-v="serato">Serato's FX</button>
+            <button data-v="audio">fxbox demo</button>
+          </div></div>
+        <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="showLog">Changelog</button>
+          <button class="btn" id="showErr">Error log</button><button class="btn" id="quit">Quit</button></div>
         <div class="note" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.</div>
       </section>
     </div>
 
-    <section class="card c12 hidden" id="textCard">
+    <section class="card hidden" id="textCard" style="grid-column: 1 / -1">
       <h2 id="textTitle">Changelog</h2>
       <pre class="text" id="text"></pre>
     </section>
@@ -312,18 +342,15 @@
 <script>
 const $ = id => document.getElementById(id);
 let S = null, devices = [], busy = false, devErr = "", updMsg = null, nudgeBusy = 0, lastPanic = null, lastLogKey = "";
+const STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"];
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {cache: "no-store"} :
     {method: "POST", body: JSON.stringify(body)});
   return r.json();
 }
-
-function fmtTime(t) {
-  const d = new Date(t * 1000);
-  return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
-}
-
+const fmtTime = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", second: "2-digit"});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 function option(sel, value, label) {
   const o = document.createElement("option"); o.value = value; o.textContent = label; sel.appendChild(o);
 }
@@ -334,7 +361,6 @@ async function loadDevices() {
   fillSelects();
   devErr = r.error ? "Audio devices can't be read: " + r.error + " – run install.bat" : "";
 }
-
 function fillSelects() {
   if (!S) return;
   const inSel = $("input"), outSel = $("output");
@@ -354,117 +380,150 @@ function fillSelects() {
 }
 
 // One status area: plain one-line messages, or a green "All good"
-function showStatus(lines, down = false) {
-  const el = $("status");
-  el.classList.toggle("down", down);
+function showStatus(lines) {
   if (!lines.some(p => p.level === "warn" || p.level === "error")) lines = [{level: "ok", text: "All good"}, ...lines];
-  el.replaceChildren(...lines.map(p => {
+  $("status").replaceChildren(...lines.map(p => {
     const d = document.createElement("div"); d.className = p.level;
     const t = document.createElement("span"); t.textContent = p.text;
     d.append(document.createElement("i"), t); return d;
   }));
 }
 
+// ---- decks: two rows, like the LPD8 (top row = deck 1) ----------------------
+function buildDecks() {
+  $("decks").innerHTML = [0, 1].map(d => `
+    <div class="deck" data-d="${d}">
+      <div class="dhead">
+        <div><div class="dname">DECK ${d + 1}</div><div class="dside">${d ? "RIGHT · BOTTOM ROW" : "LEFT · TOP ROW"}</div></div>
+        <span class="fxtag">effects here</span>
+        <div class="fxon"></div>
+      </div>
+      <div class="stems">${STEMS.map((st, j) => `
+        <div class="stem s-${st.toLowerCase()}" data-st="${st}">
+          <div class="nm">${st[0] + st.slice(1).toLowerCase()}<span class="st">ON</span></div>
+          <div class="pad">pad ${d ? j + 1 : j + 5} · K${d * 4 + j + 1}</div>
+          <div class="lvl"><b></b></div>
+        </div>`).join("")}</div>
+    </div>`).join("");
+}
+buildDecks();
+
+function renderDecks(s) {
+  const stems = s.stems || [{}, {}], fxOn = s.fx_on || [[], []];
+  document.querySelectorAll(".deck").forEach(row => {
+    const d = +row.dataset.d;
+    const here = s.running && s.layout === "fx" && (s.deck || 1) === d + 1;
+    const tag = row.querySelector(".fxtag");
+    tag.classList.toggle("here", here);
+    tag.textContent = here ? "effects on this deck" : `effects: touch K${d * 4 + 1}–K${d * 4 + 4}`;
+    tag.classList.toggle("hidden", !s.running || s.layout !== "fx");
+    row.querySelector(".fxon").textContent = (fxOn[d] || []).join(" · ");
+    row.querySelectorAll(".stem").forEach((el, j) => {
+      const out = !!(stems[d] || {})[el.dataset.st];
+      el.classList.toggle("out", out);
+      el.querySelector(".st").textContent = out ? "OUT" : "ON";
+      el.querySelector(".lvl b").style.width = Math.round((s.knobs[d * 4 + j] ?? 1) * 100) + "%";
+    });
+  });
+  const f = s.following || "no";
+  $("followDot").className = "dot " + (f === "yes" ? "on" : "");
+  $("followText").textContent = !s.running ? "Press Start to drive Serato." :
+    f === "yes" ? "Following Serato: stems you switch on the GRV6 show here too." :
+    f === "learning" ? "Serato is talking back. Switch any stem on the LPD8 twice and fxbox follows the GRV6 from then on." :
+    "Showing what fxbox switched. To follow the GRV6 too, see Follows Serato's stems in Setup.";
+}
+
+function check(id, ok, text, todo = !ok) {
+  const el = $(id);
+  el.className = "chk " + (ok ? "ok" : todo ? "todo" : "");
+  el.querySelector(".ic").textContent = ok ? "✓" : todo ? "!" : "·";
+  el.querySelector(".d").textContent = text;
+}
+
 function render() {
-  const s = S;
+  const s = S, ser = s.engine === "serato";
+  if (CFG.engine && CFG.engine !== s.engine) { location.reload(); return; }   // the pads and knobs changed
   $("ver").textContent = "v" + s.version;
-  const dot = $("dot"), st = $("stateText"), p = $("power");
-  dot.className = "dot " + (s.running ? "on" : s.error ? "err" : "");
-  st.textContent = s.running ? (s.engine === "serato" ? "Driving Serato" : "Effects running") : s.error ? "Stopped (problem below)" : "Stopped";
-  p.textContent = s.running ? "Stop" : "Start";
-  p.className = "btn big " + (s.running ? "stop" : "go");
+  $("dot").className = "dot " + (s.running ? "on" : s.error ? "err" : "");
+  $("stateText").textContent = s.running ? (ser ? "Driving Serato" : "Effects running") : s.error ? "Stopped (see below)" : "Stopped";
+  $("power").textContent = s.running ? "Stop" : "Start";
+  $("power").className = "btn big " + (s.running ? "stop" : "go");
   const probs = [...(s.problems || [])];
-  if (devErr && s.engine !== "serato") probs.push({level: "error", text: devErr});
+  if (devErr && !ser) probs.push({level: "error", text: devErr});
   if (updMsg) probs.push(updMsg);
   showStatus(probs);
 
+  // tempo
   $("bpm").textContent = s.running ? s.bpm.toFixed(1) : "—";
   const b = Math.floor(s.beat) % 4;
   [...$("beats").children].forEach((d, j) => d.classList.toggle("on", s.running && j === b));
-  const manual = s.settings.tempo === "manual";
-  if (manual) { $("sync").textContent = "MANUAL"; $("syncSub").textContent = "your tapped / typed BPM · AUTO to go back"; }
-  else if (s.settings.link && s.link_peers > 0) { $("sync").textContent = "LINK"; $("syncSub").textContent = `locked to Serato's beat` + (s.running ? ` · ${Math.abs(s.sync_ms)} ms delay fixed` : ""); }
-  else if (s.engine === "serato") { $("sync").textContent = "TAP / BPM"; $("syncSub").textContent = "click Link in Serato, or tap / type the BPM"; }
-  else if (s.running && s.mode === "AUTO") { $("sync").textContent = "LISTENING"; $("syncSub").textContent = "beat found in the music (Link is off)"; }
-  else if (s.running && s.settings.source === "input") { $("sync").textContent = "SEARCHING"; $("syncSub").textContent = "listening for a clear beat…"; }
-  else if (!s.settings.link) { $("sync").textContent = "OFF"; $("syncSub").textContent = "Link is turned off"; }
-  else if (!s.link_available) { $("sync").textContent = "NO LINK"; $("syncSub").textContent = "Link library missing, run install.bat"; }
-  else { $("sync").textContent = "WAITING"; $("syncSub").textContent = "turn on Link in Serato (see Cheat sheet)"; }
-  $("sync").style.color = (!manual && (s.link_peers > 0 || (s.running && s.mode === "AUTO"))) ? "var(--green)" : "var(--amber)";
+  const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
+  let sync, sub;
+  if (manual) { sync = "MANUAL"; sub = "your tapped or typed BPM · AUTO goes back to Serato"; }
+  else if (linked) { sync = "LINK"; sub = "locked to Serato's beat"; }
+  else if (ser) { sync = "NO LINK"; sub = "click Link in Serato, or tap / type the BPM"; }
+  else if (s.running && s.mode === "AUTO") { sync = "LISTENING"; sub = "beat found in the music"; }
+  else if (!s.settings.link) { sync = "OFF"; sub = "Link is turned off"; }
+  else if (!s.link_available) { sync = "NO LINK"; sub = "Link library missing, run install.bat"; }
+  else { sync = "WAITING"; sub = "turn on Link in Serato (see Cheat sheet)"; }
+  $("sync").textContent = sync; $("syncSub").textContent = sub;
+  $("sync").style.color = (!manual && (linked || (s.running && s.mode === "AUTO"))) ? "var(--green)" : "var(--amber)";
   $("auto").classList.toggle("sel", !manual); $("tap").classList.toggle("sel", manual);
   if (document.activeElement !== $("bpmIn")) $("bpmIn").value = (s.running ? s.bpm : s.settings.manual_bpm).toFixed(1);
+  if (!(Date.now() - nudgeBusy < 800)) $("nudge").value = s.settings.sync_nudge || 0;
+  const nv = +$("nudge").value;
+  $("nudgeTxt").textContent = nv === 0 ? "0 ms" : `${Math.abs(nv)} ms ${nv > 0 ? "later" : "earlier"}`;
 
-  const m = s.midi;
-  if (m.connected.length) { $("lpd").textContent = "CONNECTED"; $("lpd").style.color = "var(--green)"; $("lpdSub").textContent = m.connected.join(", "); }
-  else { $("lpd").textContent = "NOT FOUND"; $("lpd").style.color = "var(--dim)"; $("lpdSub").textContent = m.error || "plug it in, it's found automatically"; }
-
-  const ser = s.engine === "serato";
-  if ((CFG.engine && CFG.engine !== s.engine) ||
-      (s.engine === "serato" && CFG.layout !== undefined && CFG.layout !== s.layout)) { location.reload(); return; }   // layout changed
-  [...$("layout").children].forEach(b => b.classList.toggle("sel", b.dataset.v === s.layout));
+  // mode, decks, setup
+  $("layout").classList.toggle("hidden", !ser);
+  [...$("layout").children].forEach(x => x.classList.toggle("sel", x.dataset.v === s.layout));
+  $("decksCard").classList.toggle("hidden", !ser);
   $("seratoCard").classList.toggle("hidden", !ser); $("audioCard").classList.toggle("hidden", ser);
-  document.querySelectorAll(".seg.engine button").forEach(b => b.classList.toggle("sel", b.dataset.v === s.engine));
+  document.querySelectorAll(".seg.engine button").forEach(x => x.classList.toggle("sel", x.dataset.v === s.engine));
+  const m = s.midi;
   if (ser) {
-    $("audioK").textContent = "SERATO";
-    $("cpu").textContent = s.running ? "DECK " + (s.deck || 1) : (s.serato_port ? "READY" : "NO LINK");
-    $("cpu").style.color = s.running ? "var(--green)" : s.serato_port ? "var(--text)" : "var(--amber)";
-    $("audioSub").textContent = s.running ? ((s.active || []).join(" · ") || "nothing on") : (s.serato_port ? "press Start" : "install the MIDI cable");
+    renderDecks(s);
     const cab = s.cable || {};
-    $("portName").textContent = s.serato_port ? `"${s.serato_port}" MIDI port` : "no MIDI cable yet";
-    $("portNote").textContent = cab.installing ? "installing… click Yes if Windows asks" :
-      s.serato_port ? "Serato needs this port turned on in Setup > MIDI" : "one-time install, about a minute";
+    check("ckCable", !!s.serato_port, cab.installing ? "installing… click Yes if Windows asks" :
+      s.serato_port ? `"${s.serato_port}" port · turn it on in Serato's Setup > MIDI` : "one-time install, about a minute");
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
+    check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
+    check("ckLights", !!s.settings.lights_done, s.settings.lights_done ?
+      "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" : "once: lets the stem pads stay lit", false);
+    $("lights").textContent = s.settings.lights_done ? "Again" : "Set up";
+    check("ckMap", !!s.settings.serato_mapped, s.settings.serato_mapped ? "both decks, redo a deck any time" : "once per deck, see How below");
+    check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
+    const f = s.following || "no";
+    check("ckFollow", f === "yes", f === "yes" ? "GRV6 stem changes show up here" :
+      f === "learning" ? "switch a stem on the LPD8 twice to finish" : "tick Enable output lighting in Serato, press L on each stem button when mapping", false);
+    const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
+    $("setupSub").textContent = done ? "ready to play" : "a few things left";
     const st = s.setup;
-    $("mapIdle").classList.toggle("hidden", !!st); $("mapOn").classList.toggle("hidden", !st);
+    $("mapOn").classList.toggle("hidden", !st);
     if (st) {
       $("mapN").textContent = `DECK ${st.deck} · STEP ${st.n} OF ${st.of} · ${st.label.toUpperCase()}` + (st.sent ? " · SENT" : "");
       $("mapWhere").textContent = st.where;
       $("mapNext").textContent = st.n === st.of ? "Finish" : "Next (pad 2)";
     }
-    if (!(Date.now() - nudgeBusy < 800)) $("nudge2").value = s.settings.sync_nudge || 0;
+    if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;
   } else {
-    $("audioK").textContent = "AUDIO"; $("cpu").style.color = "";
-    $("cpu").textContent = s.running ? s.cpu + "% CPU" : "—";
-    $("audioSub").textContent = s.running ? `${s.latency_ms ?? "?"} ms delay · ${s.xruns} glitches` : "not running";
+    [...$("source").children].forEach(x => x.classList.toggle("sel", x.dataset.v === s.settings.source));
+    $("inRow").style.opacity = s.settings.source === "input" ? 1 : .45;
+    $("input").disabled = s.settings.source !== "input";
+    $("autostart").checked = !!s.settings.autostart;
+    $("audioInfo").textContent = s.running ? `${s.cpu}% CPU · ${s.latency_ms ?? "?"} ms delay · ${s.xruns} glitches` : "";
   }
-  $("meter").style.width = Math.min(100, (s.level || 0) * 100) + "%";
-  $("info").textContent = s.running ? s.info : "";
 
-  // pads (LPD8 layout: 5-8 on top)
-  const held = new Set(s.held);
-  const pads = $("pads");
-  if (!pads.children.length) {
-    [4,5,6,7,0,1,2,3].forEach(i => { const d = document.createElement("div"); d.className = "pad"; d.dataset.i = i; pads.appendChild(d); });
-    for (let i = 0; i < 8; i++) { const d = document.createElement("div"); d.className = "knob";
-      d.innerHTML = `<div class="k"></div><div class="v"></div><div class="bar"><b></b></div>`; $("knobs").appendChild(d); }
-  }
-  [...pads.children].forEach(d => { const nm = s.pads[d.dataset.i];
-    d.textContent = `${+d.dataset.i + 1} ${nm}`; d.classList.toggle("on", held.has(nm)); });
-  [...$("knobs").children].forEach((d, i) => {
-    d.querySelector(".k").textContent = `K${i+1} ${s.knob_names[i]}`;
-    d.querySelector(".v").textContent = s.labels[i] || Math.round(s.knobs[i] * 100) + "%";
-    d.querySelector(".bar b").style.width = (s.knobs[i] * 100) + "%";
-  });
-
-  // MIDI log
+  // activity
   const logKey = m.log.length ? m.log[0].t + m.log[0].msg + m.log.length : "";
   if (m.log.length && logKey !== lastLogKey) {
     lastLogKey = logKey;
     $("log").innerHTML = m.log.map(e =>
-      `<div><span class="t">${fmtTime(e.t)}</span><span class="src ${e.src}">${e.src}</span><span>${e.msg}</span></div>`).join("");
+      `<div><span class="t">${fmtTime(e.t)}</span><span class="src ${esc(e.src)}">${esc(e.src)}</span><span>${esc(e.msg)}</span></div>`).join("");
   }
 
   syncTestPad(s);
-
-  // settings controls (don't fight the user while they're choosing)
-  [...$("source").children].forEach(btn => btn.classList.toggle("sel", btn.dataset.v === s.settings.source));
-  $("inRow").style.opacity = s.settings.source === "input" ? 1 : .45;
-  $("input").disabled = s.settings.source !== "input";
-  $("autostart").checked = !!s.settings.autostart;
-  if (!(Date.now() - nudgeBusy < 800)) $("nudge").value = s.settings.sync_nudge || 0;
-  const nv = +$("nudge").value;
-  $("nudgeTxt").textContent = nv === 0 ? "0 ms (no nudge)" : `${Math.abs(nv)} ms ${nv > 0 ? "later" : "earlier"}`;
 
   // PANIC flash
   if (s.panic_at && s.panic_at !== lastPanic) {
@@ -478,11 +537,11 @@ async function poll() {
     const s = await api("/api/status");
     if (s.starting) { location.reload(); return; }
     const first = !S; S = s;
-    if (first && s.engine !== "serato") { await loadDevices(); }   // Serato mode needs no sound card list
+    if (first && s.engine !== "serato") await loadDevices();   // Serato mode needs no sound card list
     render();
   } catch (e) {
     $("dot").className = "dot err"; $("stateText").textContent = "fxbox isn't running";
-    showStatus([{level: "error", text: "fxbox isn't running – start it from the fxbox icon"}], true);
+    showStatus([{level: "error", text: "fxbox isn't running – start it from the fxbox icon"}]);
   }
   setTimeout(poll, document.hidden ? 2000 : 150);   // lighter when minimised
 }
@@ -496,26 +555,25 @@ $("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
 document.querySelectorAll(".seg.engine").forEach(g => g.onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {engine: v}); });
 const setupAct = async (action, extra = {}) => {
   S = await api("/api/setup", {action, ...extra});
-  if (action === "next" && !S.setup) { await api("/api/settings", {serato_mapped: true}); }
+  if (action === "next" && !S.setup) await api("/api/settings", {serato_mapped: true});
   render();
 };
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
-$("layout").onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {layout: v}); };
+$("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };
 $("map1").onclick = () => setupAct("start", {deck: 1});
 $("map2").onclick = () => setupAct("start", {deck: 2});
 $("mapSend").onclick = () => setupAct("send");
 $("mapNext").onclick = () => setupAct("next");
 $("mapBack").onclick = () => setupAct("back");
 $("mapDone").onclick = async () => { await setupAct("stop"); await api("/api/settings", {serato_mapped: true}); };
-$("nudge2").onchange = e => { nudgeBusy = Date.now(); act("/api/settings", {sync_nudge: +e.target.value}); };
-$("nudge2").ondblclick = e => { e.target.value = 0; act("/api/settings", {sync_nudge: 0}); };
+$("how").addEventListener("toggle", () => { $("how").dataset.touched = "1"; });
 $("source").onclick = e => { const v = e.target.dataset.v; if (v) act("/api/settings", {source: v}); };
 $("input").onchange = e => act("/api/settings", {input: e.target.value});
 $("output").onchange = e => act("/api/settings", {output: e.target.value});
 $("block").onchange = e => act("/api/settings", {block: +e.target.value});
 $("autostart").onchange = e => act("/api/settings", {autostart: e.target.checked});
-$("nudge").oninput = e => { nudgeBusy = Date.now(); render(); };
+$("nudge").oninput = () => { nudgeBusy = Date.now(); render(); };
 $("nudge").onchange = e => { nudgeBusy = Date.now(); act("/api/settings", {sync_nudge: +e.target.value}); };
 $("nudge").ondblclick = e => { e.target.value = 0; act("/api/settings", {sync_nudge: 0}); };
 $("tap").onclick = () => act("/api/tap");
@@ -523,22 +581,25 @@ $("auto").onclick = () => act("/api/settings", {tempo: "auto"});
 $("bpmIn").onchange = e => { const v = parseFloat(e.target.value); if (v >= 50 && v <= 220) act("/api/settings", {tempo: "manual", manual_bpm: v}); };
 $("bpmIn").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
 $("cheat").onclick = () => window.open("/cheatsheet", "fxboxcheat", "width=1060,height=800");
-$("rescan").onclick = async () => { await act("/api/rescan"); await loadDevices(); };
-// ---- Test pad: a virtual LPD8 built into the hub ---------------------------
+$("rescan").onclick = async () => { await act("/api/rescan"); if (S && S.engine !== "serato") await loadDevices(); };
+
+// ---- LPD8: live view and test pad in one -----------------------------------
 // Sends through the same POST /midi as the /pad page, so the hub handles it
-// exactly like the real LPD8 (notes 36-43, CC 1-8 by default).
+// exactly like the real LPD8 (NOTE: notes 36-43, PROG CHNG: programs 0-7).
 const CFG = /*CONFIG*/null || {
   engine: "",
   pages: [["FX", ["ECHO","REVERB","ROLL","BASS KILL","ECHO OUT","BUILD","BACKSPIN","VINYL STOP"]]],
   knobs: ["FILTER","ECHO TIME","FEEDBACK","FX LEVEL","ROLL LEN","VERB SIZE","BUILD LEN","CRUSH"],
   defaults: [0.5,0.4,0.45,0.75,0.5,0.6,0.6,0.0],
-  padNotes: [36,37,38,39,40,41,42,43], knobCCs: [70,71,72,73,74,75,76,77]
+  padNotes: [36,37,38,39,40,41,42,43], knobCCs: [70,71,72,73,74,75,76,77], padProgs: [0,1,2,3,4,5,6,7]
 };
+const STEM_COL = {VOCALS: "var(--vocals)", MELODY: "var(--melody)", BASS: "var(--bass)", DRUMS: "var(--drums)"};
 const sendMidi = msg => fetch("/midi", {method: "POST", body: JSON.stringify(msg)}).catch(() => {});
-const tPadEls = [], tKnobEls = [], tHeld = new Set(), tBusy = {};
+const tPadEls = [], tKnobEls = [], tKnobVals = [], tHeld = new Set(), tBusy = {};
+const padName = i => (S && S.pads ? S.pads[i] : CFG.pages[0][1][i]) || "";
 [4,5,6,7,0,1,2,3].forEach(i => {           // LPD8 layout: pads 5-8 on top
   const el = document.createElement("div");
-  el.innerHTML = `<span class="n">PAD ${i+1}</span><span class="l">${CFG.pages[0][1][i]}</span>`;
+  el.innerHTML = `<span class="n">PAD ${i+1}</span><span class="l"></span>`;
   el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); tPress(i, true); });
   for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
     el.addEventListener(ev, e => { e.preventDefault(); tPress(i, false); });
@@ -556,14 +617,13 @@ function tPress(i, on) {
   if (on === tHeld.has(i)) return;
   on ? tHeld.add(i) : tHeld.delete(i);
   tPadEls[i].classList.toggle("on", on);
-  // send what the real LPD8 sends in the current mode (NOTE / PROG CHNG / CC)
-  const lay = S ? S.layout : CFG.layout;
-  if (S && S.engine === "serato" && lay === "stems") { if (on) sendMidi({type: "program_change", program: CFG.padProgs[i]}); }
+  // send what the real LPD8 sends in the current mode (NOTE / PROG CHNG)
+  if (S && S.engine === "serato" && S.layout === "stems") { if (on) sendMidi({type: "program_change", program: CFG.padProgs[i]}); }
   else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
 }
 for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
   const w = document.createElement("div");
-  w.innerHTML = `<label>K${i+1} ${CFG.knobs[i]}</label><input type="range" min="0" max="127">`;
+  w.innerHTML = `<label><span>K${i+1}</span><span></span></label><input type="range" min="0" max="127"><div class="kn">${esc(CFG.knobs[i])}</div>`;
   const r = w.querySelector("input");
   r.value = Math.round(CFG.defaults[i] * 127);
   r.addEventListener("input", () => {
@@ -571,29 +631,36 @@ for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
     sendMidi({type: "control_change", control: CFG.knobCCs[i], value: +r.value});
   });
   r.addEventListener("dblclick", () => { r.value = Math.round(CFG.defaults[i] * 127); r.dispatchEvent(new Event("input")); });
-  $("tknobs").appendChild(w); tKnobEls[i] = r;
+  $("tknobs").appendChild(w); tKnobEls[i] = r; tKnobVals[i] = w.querySelector("label span:last-child");
 }
-function syncTestPad(s) {                  // follow the real LPD8's knobs too
+function syncTestPad(s) {                  // follow the real LPD8 too
   s.knobs.forEach((v, i) => {
     if (!(Date.now() - (tBusy[i] || 0) < 600)) tKnobEls[i].value = Math.round(v * 127);
+    tKnobVals[i].textContent = (s.labels && s.labels[i]) || Math.round(v * 100) + "%";
   });
-  const held = new Set(s.held);
-  tPadEls.forEach((el, i) => el.classList.toggle("on", tHeld.has(i) || held.has(CFG.pages[0][1][i])));
+  const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.engine === "serato" && s.layout === "stems";
+  tPadEls.forEach((el, i) => {
+    const nm = padName(i), l = el.querySelector(".l"), n = el.querySelector(".n");
+    const shown = stemMode ? nm.split(" ").slice(1).join(" ") : nm;
+    if (l.textContent !== shown) l.textContent = shown;
+    const sub = `PAD ${i + 1}` + (stemMode ? ` · DECK ${nm[0] === "L" ? 1 : 2}` : "");
+    if (n.textContent !== sub) n.textContent = sub;
+    let c = "";
+    if (stemMode) { const [side, st] = nm.split(" "); c = STEM_COL[st] || "";
+      el.classList.toggle("out", !!(stems[side === "L" ? 0 : 1] || {})[st]); }
+    else el.classList.remove("out");
+    el.style.setProperty("--c", c || "var(--red)");
+    el.classList.toggle("on", tHeld.has(i) || (!stemMode && held.has(nm)));
+  });
 }
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range";
 addEventListener("keydown", e => {
   const i = "12345678".indexOf(e.key);
-  if (i >= 0 && !e.repeat && !typing(e) && !$("testCard").classList.contains("hidden")) tPress(i, true);
+  if (i >= 0 && !e.repeat && !typing(e)) tPress(i, true);
 });
 addEventListener("keyup", e => { const i = "12345678".indexOf(e.key); if (i >= 0) tPress(i, false); });
 addEventListener("blur", () => [...tHeld].forEach(i => tPress(i, false)));
-function setTestVisible(show) {
-  $("testCard").classList.toggle("hidden", !show);
-  $("toggleTest").textContent = show ? "Hide test pad" : "Test pad";
-  localStorage.setItem("fxbox.testpad", show ? "1" : "0");
-}
-setTestVisible(localStorage.getItem("fxbox.testpad") !== "0");
-$("toggleTest").onclick = () => setTestVisible($("testCard").classList.contains("hidden"));
+
 async function showText(title, path) {
   const card = $("textCard");
   if (!card.classList.contains("hidden") && $("textTitle").textContent === title) { card.classList.add("hidden"); return; }
