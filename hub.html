@@ -288,6 +288,27 @@
   .ovbox { animation: rise .4s cubic-bezier(.2,.8,.3,1); }
   @keyframes fadein { from { opacity: 0; } }
 
+  /* ---- customize ---- */
+  .czbox { width: 100%; max-width: 760px; max-height: calc(100vh - 32px); overflow: auto; background: var(--card); border: 1px solid var(--edge2);
+    border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); animation: rise .4s cubic-bezier(.2,.8,.3,1); }
+  .czhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .czhead h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: .02em; }
+  .czgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .czgrid.vert { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 380px; margin: 0 auto; }
+  .czpad { --r: #333; --h: #fff; border-radius: 12px; border: 1px solid var(--edge2); padding: 10px; display: flex; flex-direction: column; gap: 8px;
+    background: linear-gradient(160deg, color-mix(in srgb, var(--r) 38%, #1d2025), #1d2025 70%); min-width: 0; }
+  .czpad .n { font-size: 10.5px; font-weight: 700; color: var(--dim); letter-spacing: .06em; display: flex; justify-content: space-between; }
+  .czpad .n i { width: 10px; height: 10px; border-radius: 50%; background: var(--r); box-shadow: 0 0 10px var(--r); }
+  .czpad select { width: 100%; height: 30px; background: var(--field); border: 1px solid var(--edge2); border-radius: 8px; padding: 0 6px; font-weight: 700; font-size: 12px; }
+  .czpad .nm { font-weight: 800; font-size: 13px; height: 30px; display: flex; align-items: center; }
+  .czpad .cols { display: flex; gap: 6px; }
+  .czpad label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; min-width: 0; }
+  .czpad input[type=color] { width: 100%; height: 26px; border: 1px solid var(--edge2); border-radius: 7px; background: none; padding: 1px; cursor: pointer; }
+  .czhelp { font-size: 12.5px; color: var(--dim); margin-top: 14px; line-height: 1.5; }
+  .czhelp b { color: var(--text); }
+  .czfoot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
+  @media (max-width: 560px) { .czgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
@@ -324,6 +345,24 @@
     <button class="btn hidden" id="ovClose" style="margin-top:14px">Close</button>
   </div>
 </div>
+<div class="ov hidden" id="cz" role="dialog" aria-label="Customize">
+  <div class="czbox">
+    <div class="czhead">
+      <h3>Customize</h3>
+      <div class="mode" id="czTabs" style="margin-left:auto">
+        <button data-v="fx" class="sel"><b>Effect pads</b><small>NOTE · program 1</small></button>
+        <button data-v="stems"><b>Stem pads</b><small>CC · program 2</small></button>
+      </div>
+    </div>
+    <div class="czgrid" id="czGrid"></div>
+    <div class="czhelp" id="czHelp"></div>
+    <div class="czfoot">
+      <button class="btn" id="czReset">Reset to default</button>
+      <button class="btn" id="czCancel">Cancel</button>
+      <button class="btn go" id="czSave">Save and send to LPD8</button>
+    </div>
+  </div>
+</div>
 <div class="wrap">
   <header>
     <div class="brand">
@@ -340,6 +379,7 @@
       <button data-v="fx"><b>Effects</b><small>NOTE</small></button>
       <button data-v="stems"><b>Stems</b><small>CC</small></button>
     </div>
+    <button class="btn ghost cheat" id="czOpen">Customize</button>
     <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
     <button class="btn big go" id="power">Start</button>
   </header>
@@ -603,10 +643,12 @@ function render() {
       "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" :
       s.settings.lights_done ? "press Set up again: the colours were the wrong way round" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
-    check("ckMap", !!s.settings.serato_mapped, s.settings.serato_mapped ?
-      "installed · in Serato's Setup > MIDI pick fxbox and press Load" : "one click, then load it in Serato");
-    setText($("preset"), s.settings.serato_mapped ? "Again" : "Install");
-    $("preset").classList.toggle("go", !s.settings.serato_mapped);
+    const mapped = s.settings.serato_mapped === 2;
+    check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
+      s.settings.serato_mapped ? "press Install again for the new loop and snare pads, then Load it in Serato"
+                               : "one click, then load it in Serato", !!s.settings.serato_mapped);
+    setText($("preset"), mapped ? "Again" : "Install");
+    $("preset").classList.toggle("go", !mapped);
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
     const f = s.following || "no";
     check("ckFollow", f === "yes", f === "yes" ? "GRV6 stem changes show up here" :
@@ -728,6 +770,8 @@ function syncTestPad(s) {                  // follow the real LPD8 too
     const j = place(i), v = s.knobs[j] ?? 0;
     if (!(Date.now() - (tBusy[i] || 0) < 600)) el.value = Math.round(v * 127);
     setText(tKnobVals[i], (s.labels && s.labels[j]) || Math.round(v * 100) + "%");
+    setText(el.parentElement.querySelector(".kn"),
+      s.layout !== "stems" && (s.pads || [])[j] === "SNARE ROLL" ? "SNARE SPEED" : CFG.knobs[j] || "");
   });
   const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.layout === "stems";
   tPadEls.forEach((el, i) => {
@@ -740,16 +784,74 @@ function syncTestPad(s) {                  // follow the real LPD8 too
     if (stemMode) { const [side, st] = nm.split(" "); c = STEM_COL[st] || "";
       el.classList.toggle("out", !!(stems[side === "L" ? 0 : 1] || {})[st]); }
     else el.classList.remove("out");
+    if (!stemMode) c = bright(((s.settings && s.settings.colours) || CFG.defaultColours).fx_rest[i]);
     el.style.setProperty("--c", c || "var(--red)");
     const isOn = tHeld.has(i) || (!stemMode && held.has(nm));
     if (isOn && !el.classList.contains("on")) replay(el, "hit");     // a hit on the real LPD8
     el.classList.toggle("on", isOn);
   });
 }
+// a pad's resting colour is dim on the LPD8: show it at full brightness here
+function bright(h) {
+  const v = [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)), m = Math.max(...v, 1);
+  return "#" + v.map(x => Math.round(x * 255 / m).toString(16).padStart(2, "0")).join("");
+}
+
+// ---- Customize: what each effect pad does, and the LPD8's pad colours ------
+// The LPD8 keeps one set of colours per program, so effect colours live in
+// program 1 and stem colours in program 2 (PROGRAM + pad 1 / pad 2).
+let CZ = null, czTab = "fx";
+const STEM_LABELS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS", "L VOCALS", "L MELODY", "L BASS", "L DRUMS"];
+function czOpen() {
+  const st = (S && S.settings) || {};
+  CZ = {pads: [...(st.fx_pads || CFG.defaultPads)], colours: JSON.parse(JSON.stringify(st.colours || CFG.defaultColours))};
+  czTab = S && S.layout === "stems" ? "stems" : "fx";
+  czRender(); $("cz").classList.remove("hidden");
+}
+function czRender() {
+  [...$("czTabs").children].forEach(b => b.classList.toggle("sel", b.dataset.v === czTab));
+  const g = $("czGrid"); g.innerHTML = ""; g.classList.toggle("vert", VERT);
+  const order = VERT ? [0,4,1,5,2,6,3,7] : [4,5,6,7,0,1,2,3];
+  const [rk, hk, hl] = czTab === "fx" ? ["fx_rest", "fx_hit", "pressed"] : ["stem_rest", "stem_out", "out"];
+  for (const i of order) {
+    const d = document.createElement("div"); d.className = "czpad";
+    const r = CZ.colours[rk][i], h = CZ.colours[hk][i];
+    d.style.setProperty("--r", r); d.style.setProperty("--h", h);
+    const job = czTab === "fx"
+      ? `<select>${CFG.actions.map(a => `<option${a === CZ.pads[place(i)] ? " selected" : ""}>${esc(a)}</option>`).join("")}</select>`
+      : `<div class="nm">${esc(STEM_LABELS[place(i)].replace("L ", "Deck 1 ").replace("R ", "Deck 2 ").toLowerCase().replace(/^d/, "D"))}</div>`;
+    d.innerHTML = `<div class="n">PAD ${i + 1}<i></i></div>${job}
+      <div class="cols"><label>RESTING<input type="color" value="${r}"></label><label>${hl.toUpperCase()}<input type="color" value="${h}"></label></div>`;
+    const sel = d.querySelector("select");
+    if (sel) { sel.title = CFG.padHelp[sel.value] || "";
+      sel.onchange = () => { CZ.pads[place(i)] = sel.value; sel.title = CFG.padHelp[sel.value] || ""; czHelp(sel.value); }; }
+    const [ci, ch] = d.querySelectorAll("input");
+    ci.oninput = () => { CZ.colours[rk][i] = ci.value; d.style.setProperty("--r", ci.value); };
+    ch.oninput = () => { CZ.colours[hk][i] = ch.value; };
+    g.appendChild(d);
+  }
+  czHelp();
+}
+function czHelp(action) {
+  $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
+    ? "Pick what each pad does in effects mode (NOTE). <b>SNARE ROLL</b>'s speed is the knob with the same number. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
+    : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
+}
+$("czOpen").onclick = czOpen;
+$("czCancel").onclick = () => $("cz").classList.add("hidden");
+$("czTabs").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) { czTab = v; czRender(); } };
+$("czReset").onclick = () => { CZ = {pads: [...CFG.defaultPads], colours: JSON.parse(JSON.stringify(CFG.defaultColours))}; czRender(); };
+$("czSave").onclick = async () => {
+  await api("/api/settings", {fx_pads: CZ.pads, colours: CZ.colours});
+  await act("/api/lpd8_lights");
+  $("cz").classList.add("hidden");
+};
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("cz").classList.contains("hidden")) $("cz").classList.add("hidden"); });
+
 const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "range";
 addEventListener("keydown", e => {
   const i = "12345678".indexOf(e.key);
-  if (i >= 0 && !e.repeat && !typing(e)) tPress(i, true);
+  if (i >= 0 && !e.repeat && !typing(e) && $("cz").classList.contains("hidden")) tPress(i, true);
 });
 addEventListener("keyup", e => { const i = "12345678".indexOf(e.key); if (i >= 0) tPress(i, false); });
 addEventListener("blur", () => [...tHeld].forEach(i => tPress(i, false)));

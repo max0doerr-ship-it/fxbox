@@ -38,8 +38,8 @@ PAD_CHANNEL = 10
 RED = (255, 0, 0)
 OFF = (0, 0, 0)
 # program 1, effect pads: dim colour at rest, bright white while held
-FX_REST = [(0, 40, 120), (0, 40, 120), (0, 40, 120), (120, 30, 0),      # pads 1-4
-           (120, 0, 60), (120, 0, 60), (60, 0, 120), (120, 30, 0)]      # pads 5-8
+FX_REST = [(0, 40, 120), (0, 40, 120), (0, 40, 120), (120, 30, 0),      # echo, reverb, roll, snare
+           (0, 110, 50), (0, 110, 50), (0, 110, 50), (0, 110, 50)]      # loops
 FX_HIT = [(255, 255, 255)] * 8
 # program 2, stem pads: stem colour while playing, red while it's out
 STEM_COLOURS = [(0, 90, 255), (0, 200, 120), (255, 150, 0), (180, 0, 255)]  # vocals, melody, bass, drums
@@ -67,12 +67,46 @@ def program_sysex(program, notes, ccs, progs, rest, hit, toggle):
     return data
 
 
-def fxbox_programs():
-    return [program_sysex(1, P1_NOTES, P1_CCS, P1_PROGS, FX_REST, FX_HIT, toggle=False),
-            program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, STEM_REST, STEM_OUT, toggle=True)]
+def hexc(c):
+    return "#%02x%02x%02x" % tuple(c)
 
 
-def write_programs(name_filter="LPD8"):
+def unhex(h):
+    h = str(h).lstrip("#")
+    if len(h) != 6:
+        raise ValueError(f"not a colour: {h!r}")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+# The pad colours, as the hub's Customize panel edits them (8 per list)
+COLOUR_KEYS = ("fx_rest", "fx_hit", "stem_rest", "stem_out")
+
+
+def default_colours():
+    return {"fx_rest": [hexc(c) for c in FX_REST], "fx_hit": [hexc(c) for c in FX_HIT],
+            "stem_rest": [hexc(c) for c in STEM_REST], "stem_out": [hexc(c) for c in STEM_OUT]}
+
+
+def clean_colours(colours):
+    """Fill in anything missing or broken with the defaults."""
+    out = default_colours()
+    for k in COLOUR_KEYS:
+        got = (colours or {}).get(k)
+        if isinstance(got, list) and len(got) == 8:
+            try:
+                out[k] = [hexc(unhex(h)) for h in got]
+            except (ValueError, TypeError):
+                pass
+    return out
+
+
+def fxbox_programs(colours=None):
+    c = {k: [unhex(h) for h in v] for k, v in clean_colours(colours).items()}
+    return [program_sysex(1, P1_NOTES, P1_CCS, P1_PROGS, c["fx_rest"], c["fx_hit"], toggle=False),
+            program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"], toggle=True)]
+
+
+def write_programs(name_filter="LPD8", colours=None):
     """Send fxbox's two programs to the LPD8. Returns (ok, plain message)."""
     try:
         import mido
@@ -83,7 +117,7 @@ def write_programs(name_filter="LPD8"):
         return False, "LPD8 not found. Plug it in and try again."
     try:
         with mido.open_output(names[0]) as out:
-            for data in fxbox_programs():
+            for data in fxbox_programs(colours):
                 out.send(mido.Message("sysex", data=data))
                 time.sleep(0.3)           # let it save before the next one
     except Exception as e:

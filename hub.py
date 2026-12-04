@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.6"
+VERSION = "4.7"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -128,6 +128,8 @@ DEFAULTS = {
     "serato_mapped": False,  # the one-time Serato mapping has been done
     "lights_done": False,    # the LPD8's pad-light programs have been written once
     "vertical": False,       # LPD8 turned with the pads at the top
+    "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
+    "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
     "stem_light": "",        # Serato's stem button light: "in" = lit while playing, "out" = lit while out, "" = not learned yet
 }
 
@@ -303,8 +305,13 @@ class Hub:
             except Exception:
                 log.error("watchdog: %s", traceback.format_exc())
 
+    def fx_pads(self):
+        p = self.settings.get("fx_pads")
+        ok = isinstance(p, list) and len(p) == 8 and all(n in se.ACTIONS for n in p)
+        return list(p) if ok else list(se.PADS)
+
     def _new_controls(self):
-        pads = se.STEM_PADS if self.settings.get("layout", "fx") != "fx" else se.PADS
+        pads = se.STEM_PADS if self.settings.get("layout", "fx") != "fx" else self.fx_pads()
         return fx.Controls(pads, se.KNOB_NAMES, se.KNOB_DEFAULTS)
 
     def layout(self):
@@ -487,7 +494,7 @@ class Hub:
             self.settings["layout"] = layout
             c = self.controls
             with c.lock:
-                c.pad_names = list(se.STEM_PADS if layout != "fx" else se.PADS)
+                c.pad_names = list(se.STEM_PADS if layout != "fx" else self.fx_pads())
                 c.owners.clear()
                 c.held.clear()
             if self.brain is not None:
@@ -681,13 +688,29 @@ class Hub:
                     self.set_layout(v)
                 continue
             if k == "serato_mapped":
-                v = bool(v)
+                v = 2 if v == 2 else bool(v)
             if k == "serato_port":
                 changed_port = True
             if k in ("link", "vertical"):
                 v = bool(v)
             if k == "vertical":
                 fx.VERTICAL = v
+            if k == "fx_pads":
+                if v is not None and not (isinstance(v, list) and len(v) == 8
+                                          and all(n in se.ACTIONS for n in v)):
+                    continue
+                self.settings[k] = v
+                if self.settings.get("layout", "fx") == "fx":
+                    with self.lock:
+                        c = self.controls
+                        with c.lock:
+                            c.pad_names = self.fx_pads()
+                            c.owners.clear()
+                            c.held.clear()
+                continue
+            if k == "colours":
+                import lpd8
+                v = None if v is None else lpd8.clean_colours(v)
             if k == "sync_nudge":
                 v = int(max(-80, min(80, int(v))))
             if k == "stem_light" and v not in ("", "in", "out"):
@@ -798,13 +821,16 @@ def make_handler(hub, shutdown):
 
     def pad_config():
         # the hub's test pad and /pad get the current layout's names
+        import lpd8
         lay = hub.layout()
         return json.dumps({"pages": [["FX", lay["pads"]]], "engine": lay["engine"],
                            "layout": lay.get("layout", ""),
                            "release": lay["release"], "knobs": lay["knobs"],
                            "padNotes": fx.PADS, "knobCCs": fx.KNOBS,
                            "padCCs": fx.PAD_CCS, "padProgs": fx.PAD_PROGS,
-                           "defaults": lay["defaults"]}).encode()
+                           "defaults": lay["defaults"], "actions": se.ACTIONS,
+                           "padHelp": se.PAD_HELP, "defaultPads": se.PADS,
+                           "defaultColours": lpd8.default_colours()}).encode()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -898,7 +924,8 @@ def make_handler(hub, shutdown):
                     hub.install_cable()
                 elif p == "/api/lpd8_lights":
                     import lpd8
-                    ok, msg = lpd8.write_programs(hub.settings["midi_name"])
+                    ok, msg = lpd8.write_programs(hub.settings["midi_name"],
+                                                  hub.settings.get("colours"))
                     log.info("LPD8 lights: %s", msg)
                     hub.say("ok" if ok else "error", msg)
                     if ok and hub.settings.get("lights_done") != 2:
@@ -909,8 +936,8 @@ def make_handler(hub, shutdown):
                     ok, msg = serato_preset.install()
                     log.info("Serato preset: %s", msg)
                     hub.say("ok" if ok else "error", msg, seconds=60)
-                    if ok and not hub.settings.get("serato_mapped"):
-                        hub.settings["serato_mapped"] = True
+                    if ok and hub.settings.get("serato_mapped") != 2:
+                        hub.settings["serato_mapped"] = 2   # 2 = has 4.7's loops and sampler
                         save_settings(hub.settings)
                 elif p == "/api/panic":
                     hub.controls.panic()

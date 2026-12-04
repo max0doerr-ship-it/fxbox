@@ -186,8 +186,8 @@ def test_render():
 import serato as se  # noqa: E402
 
 
-def brain():
-    c = fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+def brain(pads=None):
+    c = fx.Controls(pads or se.CLASSIC_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     out = []
     b = se.Brain(c, out.append, se.Clock(bpm=120.0))
     return c, b, out
@@ -207,6 +207,46 @@ def test_serato_toggles_shared():
     c.pad(4, False, "lpd8")
     b.tick(time.perf_counter() + 1)
     assert ("note_on", 13, 0, 127) in out and not b.state
+
+
+def test_loop_pads():
+    """LOOP pads: a tap keeps the loop on until tapped again, a hold loops
+    only while held, PANIC (pads 4 + 8) stops it and never starts one."""
+    c, b, out = brain(se.PADS)
+    note = lambda n: [m for m in out if m[2] == se.TARGETS[n][1]]
+    t = time.perf_counter()
+    c.pad(5, True, "lpd8"); b.tick(t + 0.06)            # LOOP 2 down
+    assert note("LOOP2") == [("note_on", 13, 41, 127)], out
+    c.pad(5, False, "lpd8"); b.tick(t + 0.1)            # quick tap: stays on
+    assert len(note("LOOP2")) == 1 and b.loop_latched == "LOOP 2"
+    c.pad(5, True, "lpd8"); b.tick(time.perf_counter() + 0.06)   # tap again: off
+    assert note("LOOP2")[-1] == ("note_on", 13, 41, 0), out
+    c.pad(5, False, "lpd8"); b.tick()
+    assert not b.state
+    out.clear()
+    c.pad(6, True, "lpd8"); b.tick(time.perf_counter() + 0.06)   # LOOP 4 held
+    cnt, t0, was = b.loop_press["LOOP 4"]
+    b.loop_press["LOOP 4"] = (cnt, t0 - 1.0, was)       # held a second
+    c.pad(6, False, "lpd8")
+    b.tick()
+    assert note("LOOP4")[-1][3] == 0 and b.loop_latched is None, out
+    out.clear()
+    c.pad(3, True, "lpd8"); c.pad(7, True, "virtual")   # PANIC
+    b.tick(time.perf_counter() + 0.2)
+    assert not out and not b.state, out
+
+
+def test_snare_roll():
+    """SNARE ROLL plays Sampler slot 1 on the grid at the speed its knob sets."""
+    c, b, out = brain(se.PADS)
+    c.knob(3, 0.5)                                       # 1/8
+    c.pad(3, True, "lpd8")
+    t = time.perf_counter() + 0.06
+    for k in range(200):                                 # one beat at 120 = 0.5 s
+        b.tick(t + k * 0.0025)
+    hits = [m for m in out if m == ("note_on", 13, 50, 127)]
+    assert 8 <= len(hits) <= 9, len(hits)
+    assert b.labels()[3] == "snare 1/8"
 
 
 def test_serato_build_rolls_shrink():
@@ -359,7 +399,7 @@ def test_serato_preset():
     import serato_preset as sp
     doc = xml.dom.minidom.parseString(sp.build_xml())
     controls = doc.getElementsByTagName("control")
-    assert len(controls) == 28, len(controls)
+    assert len(controls) == 38, len(controls)
     seen = {(c.getAttribute("channel"), c.getAttribute("event_type"), c.getAttribute("control"))
             for c in controls}
     for deck in (0, 1):

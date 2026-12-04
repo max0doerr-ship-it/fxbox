@@ -3,6 +3,21 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.7  (4 Dec 2026)  -  loop pads, snare roll, Customize
+--------------------------------------------------------------
+  - New effect pads: pads 5-8 are loops of 1, 2, 4 and 8 beats. Tap one
+    and the loop stays on (tap again to stop). Hold one and it loops only
+    while you hold it.
+  - Pad 4 is now SNARE ROLL: it plays Serato's Sampler slot 1 on the beat
+    while held (load a snare there). Knob 4 sets the speed, 1/2 to 1/32.
+  - PANIC (pads 4 + 8) also stops loops, and never starts the snare or a
+    loop by accident.
+  - New Customize button: pick what each effect pad does, and set the
+    LPD8's pad colours (resting and pressed) for effects and for stems.
+    Save sends them to the LPD8. Reset to default puts everything back.
+  - The Serato preset has the new loop and sampler controls: press Again
+    next to Serato preset, then Load it in Serato once more.
+
 VERSION 4.6  (4 Dec 2026)  -  pads-at-top mode, NOTE/CC display fix
 ---------------------------------------------------------------------
   - New "Pads at top" button on the LPD8 card. Turn the LPD8 a quarter

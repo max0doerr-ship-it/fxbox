@@ -13,6 +13,8 @@ save a preset). Command names come from Serato DJ Pro 5.1's command list:
   effect_level_1_slot_parameter_1  an FX slot's amount knob
   auto_loop_roll_specific_length   a loop roll of one length
   censor                           censor
+  auto_loop_specific_length        an auto loop of one length
+  sample_player_slot_play          play a Sampler slot
 Serato 5.1 has no MIDI command for stem levels, so the knobs aren't mapped.
 """
 
@@ -26,6 +28,8 @@ STEM_SLOTS = {"STEM VOCALS": 0, "STEM MELODY": 1, "STEM BASS": 2, "STEM DRUMS": 
 # Serato's roll lengths, in the order of its auto-loop sizes (1/32 beat first)
 ROLL_SLOTS = {"ROLL0": 1, "ROLL1": 2, "ROLL2": 3, "ROLL3": 4, "ROLL4": 5}
 FX_SLOTS = {"FX1": 0, "FX2": 1, "FX3": 2}
+# Serato's auto-loop sizes, same order as the rolls (1/32 = 0): 1, 2, 4, 8 beats
+LOOP_SLOTS = {"LOOP1": 5, "LOOP2": 6, "LOOP4": 7, "LOOP8": 8}
 
 
 def _cmd(name, deck, slot, translation, kind="click"):
@@ -43,6 +47,7 @@ LIGHT = ('<translation action_on="any">\n'
          '        </translation>')
 TOGGLE = '<translation action_on="press" behaviour="toggle"/>'
 HOLD = '<translation action_on="any" behaviour="explicit"/>'
+PRESS = '<translation action_on="press"/>'
 KNOB = '<translation action_on="any" behaviour="explicit"/>'
 
 
@@ -63,6 +68,11 @@ def entries():
             elif key in ROLL_SLOTS:
                 out.append((ch, "Note On", num, "auto_loop_roll_specific_length", deck,
                             ROLL_SLOTS[key], HOLD, False))
+            elif key in LOOP_SLOTS:
+                out.append((ch, "Note On", num, "auto_loop_specific_length", deck,
+                            LOOP_SLOTS[key], HOLD, False))
+            elif key == "SNARE":
+                out.append((ch, "Note On", num, "sample_player_slot_play", 0, 0, PRESS, False))
             elif key == "CENSOR":
                 out.append((ch, "Note On", num, "censor", deck, 0, HOLD, False))
     return out

@@ -29,7 +29,16 @@ import fxbox as fx
 # The one fixed layout
 # ---------------------------------------------------------------------------
 
-PADS = ["ECHO", "REVERB", "ROLL", "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
+# Effect pads 1-8 (NOTE). The hub's Customize panel can change them.
+PADS = ["ECHO", "REVERB", "ROLL", "SNARE ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8"]
+CLASSIC_PADS = ["ECHO", "REVERB", "ROLL", "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
+LOOPS = {"LOOP 1": 1, "LOOP 2": 2, "LOOP 4": 4, "LOOP 8": 8}
+# everything a pad can do in the effects layout, in the order the hub lists them
+ACTIONS = ["ECHO", "REVERB", "ROLL", "SNARE ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8",
+           "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
+TAP_TIME = 0.25         # LOOP pads: shorter than this = tap (loop stays on)
+GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
+SNARE_RATES = [1/2, 1/4, 1/8, 1/16, 1/32]   # SNARE ROLL speed, picked by the pad's own knob
 # Knobs: stem levels. Top row K1-K4 = deck 1 (left), bottom row K5-K8 =
 # deck 2 (right), vocals / melody / bass / drums, like the stem pads.
 KNOB_NAMES = ["L VOCALS", "L MELODY", "L BASS", "L DRUMS",
@@ -67,7 +76,12 @@ PAD_HELP = {
     "BUILD": "8-bar build: roll keeps getting shorter while FX slot 3 rises. Let go to drop.",
     "REVERSE": "Plays backwards while held, the track carries on underneath (Serato's censor).",
     "DRUMS ONLY": "Vocals, melody and bass out while held, just the drums play.",
+    "SNARE ROLL": "Plays Serato's Sampler slot 1 (load a snare there) on the beat while held. "
+                  "The knob with the same number sets the speed.",
 }
+for _n, _b in LOOPS.items():
+    PAD_HELP[_n] = (f"{_b}-beat loop. Tap: it stays on (tap again to stop). "
+                    "Hold: loops only while held.")
 KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level"]
              for n in KNOB_NAMES}
 for _n in STEM_PADS:
@@ -94,6 +108,11 @@ TARGETS = collections.OrderedDict([
     ("ROLL3", ("hold",  13, "Roll 1/2",  "Deck {d}: loop roll 1/2.")),
     ("ROLL4", ("hold",  14, "Roll 1",    "Deck {d}: loop roll 1 beat.")),
     ("CENSOR", ("hold", 20, "Reverse",   "Deck {d}: Censor.")),
+    ("LOOP1", ("hold",  40, "Loop 1",    "Deck {d}: auto loop 1 beat.")),
+    ("LOOP2", ("hold",  41, "Loop 2",    "Deck {d}: auto loop 2 beats.")),
+    ("LOOP4", ("hold",  42, "Loop 4",    "Deck {d}: auto loop 4 beats.")),
+    ("LOOP8", ("hold",  43, "Loop 8",    "Deck {d}: auto loop 8 beats.")),
+    ("SNARE", ("toggle", 50, "Snare",    "Sampler slot 1.")),
     ("STEM VOCALS", ("toggle", 30, "Vocals off", "Deck {d}: the Vocals stem button." + LIGHT)),
     ("STEM MELODY", ("toggle", 31, "Melody off", "Deck {d}: the Melody stem button." + LIGHT)),
     ("STEM BASS",   ("toggle", 32, "Bass off",   "Deck {d}: the Bass stem button." + LIGHT)),
@@ -242,6 +261,9 @@ class Brain:
         self.learn_votes = []
         self.heard_at = 0.0              # last time Serato said anything
         self.untrusted = False           # ... too often: don't follow it
+        self.loop_latched = None         # LOOP pad tapped: that loop stays on
+        self.loop_press = {}             # LOOP pad name -> (press counter, time, was latched)
+        self.snare_step = None           # SNARE ROLL: last grid step it played
 
     # ---- sending --------------------------------------------------------------
     def _emit(self, deck, key, on=True, value=None):
@@ -275,6 +297,7 @@ class Brain:
         bpm, beat = self.clock.bpm_beat(now)
         self.bpm, self.beat = bpm, beat
 
+        self._loops(held, stamps, now)
         for name in ("ECHO OUT", "BUILD"):           # remember when they started
             cnt = held.get(name)
             if cnt is None:
@@ -304,6 +327,9 @@ class Brain:
             on.add(f"ROLL{ROLL_LENS.index(roll[1])}")
         if "REVERSE" in held:
             on.add("CENSOR")
+        loop = self._loop_now(held, stamps, now)
+        if loop:
+            on.add("LOOP%d" % LOOPS[loop])
         out = set()
         if "BASS KILL" in held:
             out.add("BASS")
@@ -313,6 +339,49 @@ class Brain:
             out |= set(STEMS)
         on |= {"STEM " + s for s in out}
         return {(self.deck, key) for key in on}, ccs
+
+    def _loops(self, held, stamps, now):
+        """LOOP pads: a tap keeps the loop on (tap again to stop it), a hold
+        loops only while held."""
+        for name in LOOPS:
+            cnt = held.get(name)
+            press = self.loop_press.get(name)
+            if cnt is not None and (press is None or press[0] != cnt):
+                t0 = stamps.get(name, now)
+                was = self.loop_latched == name
+                if was:
+                    self.loop_latched = None         # tapped while on: off
+                self.loop_press[name] = (cnt, t0, was)
+            elif cnt is None and press is not None:
+                del self.loop_press[name]
+                dur = stamps.get(name, now) - press[1]
+                if not press[2] and dur < TAP_TIME:
+                    self.loop_latched = name         # a tap: stays on
+
+    def _loop_now(self, held, stamps, now):
+        """The loop Serato should be playing: the newest held LOOP pad, else
+        the tapped one."""
+        live = [(press[0], name) for name, press in self.loop_press.items()
+                if not press[2] and now - press[1] >= GRACE and name in held]
+        if live:
+            return max(live)[1]
+        return self.loop_latched
+
+    def _snare(self, now):
+        """SNARE ROLL: Sampler slot 1 on the beat grid while held."""
+        held, stamps = self.c.snapshot(), self.c.stamp_snapshot()
+        if "SNARE ROLL" not in held or now - stamps.get("SNARE ROLL", now) < GRACE:
+            self.snare_step = None
+            return
+        i = self.c.pad_names.index("SNARE ROLL") if "SNARE ROLL" in self.c.pad_names else 3
+        rate = pick(SNARE_RATES, self.c.knobs[i])
+        _, beat = self.clock.bpm_beat(now)
+        step = math.floor(beat / rate + 1e-6)
+        if self.snare_step is None or step != self.snare_step[0] or rate != self.snare_step[1]:
+            if self.snare_step is None or step != self.snare_step[0]:
+                for m in message_for(0, "SNARE"):
+                    self.send(m)
+            self.snare_step = (step, rate)
 
     def want_stems(self, flips=()):
         """Stems layout (CC): each hit flips one stem."""
@@ -336,15 +405,17 @@ class Brain:
                 elif ev.startswith("stem"):              # lit pad: stem out / back
                     i, lit = ev[4:].split("=")
                     flips.append((int(i), lit == "1"))
-            if self.c.panic_at != self.panic_seen:     # PANIC: every stem back
+            if self.c.panic_at != self.panic_seen:     # PANIC: every stem back, loops off
                 self.panic_seen = self.c.panic_at
                 self.latched.clear()
+                self.loop_latched = None
+                self.loop_press.clear()
             k = self.c.knobs
             # the effect pads work on the deck you last touched (a stem knob
             # or stem pad), deck 1 to start with
             # ... but never while an effect pad is held, so turning the other
             # deck's knob mid-echo doesn't move the echo across
-            if not any(n in PADS for n in self.c.snapshot()):
+            if not any(n in ACTIONS for n in self.c.snapshot()):
                 for i in range(8):
                     if k[i] != self.knob_last[i]:
                         self.deck = i // 4
@@ -358,6 +429,7 @@ class Brain:
             else:
                 on, ccs = self.want(now)
                 on |= self.latched            # stems switched off in the stems layout stay off
+                self._snare(now)
             # switch off first (old roll before the new one, the old deck's
             # effects when K8 moves), then switch on
             for dk in sorted(self.state):
@@ -457,7 +529,9 @@ class Brain:
 
     def busy(self):
         """Something is timed (BUILD's roll, ECHO OUT waiting for the beat)."""
-        return bool(self.started)
+        held = self.c.snapshot()
+        return bool(self.started) or "SNARE ROLL" in held or \
+            any(n in held for n in LOOPS)
 
     def run(self):
         """Ticks the moment a pad or knob changes (poke), and every 2 ms while
@@ -480,8 +554,11 @@ class Brain:
     # ---- for the hub ------------------------------------------------------------
     def labels(self):
         k = self.c.knobs
-        pct = lambda v: f"{round(100 * v)}%"
-        return [pct(v) for v in k]
+        out = [f"{round(100 * v)}%" for v in k]
+        if self.layout == "fx" and "SNARE ROLL" in self.c.pad_names:
+            i = self.c.pad_names.index("SNARE ROLL")
+            out[i] = "snare 1/%d" % round(1 / pick(SNARE_RATES, k[i]))
+        return out
 
     def status(self):
         with self.lock:
