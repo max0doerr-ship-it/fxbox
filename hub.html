@@ -419,7 +419,7 @@
           <summary>How to map Serato (once, about 5 minutes)</summary>
           <ol>
             <li>Press <b>Install</b> next to MIDI cable if it shows (click Yes when Windows asks).</li>
-            <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b> and make a <b>new preset</b> called fxbox.</li>
+            <li>Open fxbox <b>before</b> Serato (Serato only looks for MIDI ports when it starts). In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b> and make a <b>new preset</b> called fxbox.</li>
             <li>Pick the FX for <b>FX unit 1</b> (deck 1) and <b>FX unit 2</b> (deck 2): slot 1 <b>Echo</b>, slot 2 <b>Reverb</b>, slot 3 a <b>riser</b> (high-pass filter or noise).</li>
             <li>Click <b>MIDI</b> at the top left of Serato, then press <b>Deck 1</b> above and follow the steps. On each stem button press <b>L</b> on the keyboard too, so fxbox can follow the GRV6.</li>
           </ol>
@@ -635,7 +635,7 @@ function render() {
     renderDecks(s);
     const cab = s.cable || {};
     check("ckCable", !!s.serato_port, cab.installing ? "installing… click Yes if Windows asks" :
-      s.serato_port ? `"${s.serato_port}" port · turn it on in Serato's Setup > MIDI` : "one-time install, about a minute");
+      s.serato_port ? `"${s.serato_port}" port is on · not in Serato's Setup > MIDI? Restart Serato while fxbox is open` : "one-time install, about a minute");
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));

@@ -3,6 +3,15 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.3  (4 Dec 2026)  -  the "fxbox" MIDI port stays put
+--------------------------------------------------------------
+  - fxbox's "fxbox" MIDI port now stays open the whole time fxbox is
+    open, even when you press Stop. Before, Stop / Start made a new port
+    each time and Serato lost it. Serato only looks for MIDI ports when
+    it starts, so open fxbox first, then Serato. If "fxbox" isn't in
+    Serato's Setup > MIDI, restart Serato while fxbox is open.
+
+
 VERSION 4.2  (4 Dec 2026)  -  faster updates, animated update screen
 --------------------------------------------------------------------
 Press Stop, then Update in fxbox. (This one update still looks the old

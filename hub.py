@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.2"
+VERSION = "4.3"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -509,6 +509,11 @@ class Hub:
         if self.serato_out is not None:
             return True
         import midicable
+        kept = getattr(self, "kept_cable", None)
+        if kept is not None and kept.port:
+            self.serato_out, self.kept_cable = kept, None
+            self.info = "LPD8 → fxbox → \"fxbox\" MIDI port → Serato"
+            return True
         if midicable.available():
             try:
                 self.serato_out = midicable.Cable(on_receive=self._from_serato)
@@ -534,6 +539,16 @@ class Hub:
             return False
         self.info = f"LPD8 → fxbox → {port} → Serato"
         return True
+
+    def release_cable(self):
+        """fxbox is closing: now the "fxbox" port really goes away."""
+        for c in (getattr(self, "kept_cable", None), self.serato_out):
+            if c is not None:
+                try:
+                    c.close()
+                except Exception:
+                    pass
+        self.kept_cable = None
 
     def run_update(self, shutdown):
         """The Update button: download, check, restart, in the background so
@@ -857,10 +872,16 @@ class Hub:
             self.brain.all_off()           # switch off whatever fxbox switched on
             self.brain = None
         if self.serato_out is not None:
-            try:
-                self.serato_out.close()
-            except Exception:
-                pass
+            if getattr(self.serato_out, "virtual", False) and self.serato_out.port:
+                # keep fxbox's own port while fxbox runs: Serato only finds
+                # MIDI ports when it starts, so a port that comes and goes
+                # (Stop / Start) would vanish from Serato
+                self.kept_cable = self.serato_out
+            else:
+                try:
+                    self.serato_out.close()
+                except Exception:
+                    pass
             self.serato_out = None
         if getattr(self, "detector", None) is not None:
             self.detector.stop.set()
@@ -1699,6 +1720,7 @@ def main():
         if and_restart:
             restart.append(True)
         hub.stop()
+        hub.release_cable()
         hub.midi.stop.set()
         srv.shutdown()
         done.set()
