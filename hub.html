@@ -427,7 +427,7 @@
           <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
             <div class="a"></div></div>
           <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
-            <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
+            <div class="a"><button class="btn sm" id="padStyle" title="Toggle: tap on, tap off, pads stay lit (stems show while out). Hold: effects play while held, pads light only while pressed.">Toggle pads</button><button class="btn sm" id="lights">Set up</button></div></div>
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
@@ -622,11 +622,12 @@ function render() {
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
-    const lit = s.settings.lights_done === 3;
+    const lit = s.settings.lights_done === 4;
     check("ckLights", lit, lit ?
-      "PROGRAM + pad 2 = stem pads (red while out) · PROGRAM + pad 1 = effects" :
-      s.settings.lights_done ? "press Set up again: the colours were the wrong way round" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
+      "NOTE = effects · CC = stems · no PROGRAM switching" :
+      s.settings.lights_done ? "press Set up again: one LPD8 program now does NOTE and CC" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
+    setText($("padStyle"), (s.settings.pad_style || "toggle") === "hold" ? "Hold pads" : "Toggle pads");
     const mapped = s.settings.serato_mapped === 2;
     check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
       s.settings.serato_mapped ? "press Install again for the new loop and snare pads, then Load it in Serato"
@@ -672,6 +673,12 @@ async function act(path, body = {}) {
 $("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
+// one LPD8 program for NOTE and CC: toggle (stays lit) or hold; Set up writes it
+$("padStyle").onclick = async () => {
+  const next = (S?.settings?.pad_style || "toggle") === "toggle" ? "hold" : "toggle";
+  await act("/api/settings", {pad_style: next});
+  act("/api/lpd8_lights");
+};
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };
 $("preset").onclick = () => act("/api/serato_preset");
 $("how").addEventListener("toggle", () => { $("how").dataset.touched = "1"; });
@@ -771,8 +778,8 @@ function bright(h) {
 }
 
 // ---- Customize: what each effect pad does, and the LPD8's pad colours ------
-// The LPD8 keeps one set of colours per program, so effect colours live in
-// program 1 and stem colours in program 2 (PROGRAM + pad 1 / pad 2).
+// The LPD8 keeps one set of colours per program. Toggle pads (the default)
+// use the stem colours, hold pads use the effect colours.
 let CZ = null, czTab = "fx";
 const STEM_LABELS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS", "L VOCALS", "L MELODY", "L BASS", "L DRUMS"];
 function czOpen() {
@@ -807,8 +814,8 @@ function czRender() {
 }
 function czHelp(action) {
   $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
-    ? "Pick what each pad does in effects mode (NOTE). <b>SNARE ROLL</b>'s speed is the knob with the same number. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
-    : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
+    ? "Pick what each pad does in effects mode (NOTE). <b>SNARE ROLL</b>'s speed is the knob with the same number. These colours are used when the LPD8 is set to hold pads."
+    : "Stem pads are fixed: one row per deck. These colours are the LPD8's lights (toggle pads, both NOTE and CC): resting, and lit while a stem is out or an effect is on.";
 }
 $("czOpen").onclick = czOpen;
 $("czCancel").onclick = () => $("cz").classList.add("hidden");

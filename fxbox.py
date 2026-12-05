@@ -123,6 +123,7 @@ LIMIT = 0.98             # the safety limiter only acts above this level
 
 # PANIC: press these two pads together (pads 4 and 8, the right-hand column)
 # to stop every effect at once. Indexes are 0-based.
+LIT_PANIC = 0.3              # s: lit pads 4 and 8 hit this close together = PANIC
 PANIC_COMBO = (3, 7)
 PANIC_TEXT = "Pads 4 + 8 together"
 
@@ -169,6 +170,7 @@ class Controls:
         self.panic_at = 0.0         # time of the last PANIC (for the hub)
         self.stamps = {}            # effect name -> exact time it was last pressed / let go
         self.lock = threading.Lock()
+        self.lit_on = {}            # lit pad -> when it was last switched on
 
     def set_page(self, p):
         if 0 <= p < len(PAGE_ORDER):
@@ -186,8 +188,13 @@ class Controls:
                     return
                 name = self.pad_names[i]
                 self.owners[key] = name
-                # lit (toggle) pads stay "down" until hit again: they can't make PANIC
+                # lit (toggle) pads stay "down" until hit again, so for them
+                # PANIC is both combo pads hit together (within LIT_PANIC s)
                 down = {idx for (src, idx), nm in self.owners.items() if not src.endswith(" lit")}
+                now = time.monotonic()
+                if source.endswith(" lit"):
+                    self.lit_on[i] = now
+                    down |= {p for p, t in self.lit_on.items() if now - t < LIT_PANIC}
                 if i in PANIC_COMBO and all(p in down for p in PANIC_COMBO):
                     self._panic_locked()
                     return

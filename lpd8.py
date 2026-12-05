@@ -3,14 +3,14 @@ Pad lights on the Akai LPD8 MK2.
 
 The MK2 doesn't let a computer light single pads live. What it does have is
 a "toggle" setting per program: each hit switches the pad on or off, and the
-pad stays lit in its "on" colour while it's on. fxbox writes two programs to
-the LPD8 once (the same SysEx the Akai editor sends):
+pad stays lit in its "on" colour while it's on. Since 4.9 fxbox writes the
+SAME program into slots 1 and 2 (the same SysEx the Akai editor sends), so
+there's no PROGRAM + pad switching: NOTE = effects, CC = stems.
 
-  PROGRAM 1  effect pads: hold to play, normal pads (notes 36-43)
-  PROGRAM 2  stem pads:   toggles, so a pad stays RED while its stem is out
-                          (notes 48-55, CC 20-27, prog 8-15)
-
-Switch between them on the LPD8 with PROGRAM + pad 1 or pad 2.
+  style "toggle" (default): pads toggle and stay lit while on
+                            (notes 48-55, CC 20-27, prog 8-15)
+  style "hold":             pads play while held, lit only while held
+                            (notes 36-43, CC 12-19)
 
 SysEx layout from the Akai editor (captured by github.com/stephensrmmartin/lpd8mk2):
   F0 47 7F 4C 01 01 29 <program 1-4>
@@ -100,13 +100,19 @@ def clean_colours(colours):
     return out
 
 
-def fxbox_programs(colours=None):
+STYLES = ("toggle", "hold")
+
+
+def fxbox_programs(colours=None, style="toggle"):
     c = {k: [unhex(h) for h in v] for k, v in clean_colours(colours).items()}
-    return [program_sysex(1, P1_NOTES, P1_CCS, P1_PROGS, c["fx_rest"], c["fx_hit"], toggle=False),
-            program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"], toggle=True)]
+    if style == "hold":
+        return [program_sysex(p, P1_NOTES, P1_CCS, P1_PROGS, c["fx_rest"], c["fx_hit"], toggle=False)
+                for p in (1, 2)]
+    return [program_sysex(p, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"], toggle=True)
+            for p in (1, 2)]
 
 
-def write_programs(name_filter="LPD8", colours=None, only=(1, 2)):
+def write_programs(name_filter="LPD8", colours=None, only=(1, 2), style="toggle"):
     """Send fxbox's two programs to the LPD8. Returns (ok, plain message)."""
     try:
         import mido
@@ -122,7 +128,7 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2)):
     for name in names:
         try:
             with mido.open_output(name) as out:
-                for data in fxbox_programs(colours):
+                for data in fxbox_programs(colours, style):
                     if data[6] not in only:
                         continue
                     out.send(mido.Message("sysex", data=data))
@@ -134,5 +140,5 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2)):
         return False, ("Couldn't send to the LPD8: another app has it open. Close that "
                        "app (the Akai editor, say) and press Set up again. "
                        f"(Details: {'; '.join(errors)})")
-    return True, ("LPD8 lights set up. On the LPD8 press PROGRAM + pad 2 for the stem "
-                  "pads (red while a stem is out) and PROGRAM + pad 1 for the effect pads.")
+    return True, ("LPD8 set up: NOTE = effects, CC = stems, on either program. "
+                  "The screen switches on your first pad hit after NOTE or CC.")

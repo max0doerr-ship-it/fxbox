@@ -450,8 +450,12 @@ def test_lpd8_lights():
     assert factory[15:21] == [1, 127, 0, 0, 0, 0]      # "off" colour (red) comes first
     assert (lpd8.P2_NOTES, lpd8.P2_CCS, lpd8.P2_PROGS, lpd8.P1_CCS) == \
         (fx.LIT_NOTES, fx.LIT_CCS, fx.LIT_PROGS, fx.PAD_CCS)
-    for data in lpd8.fxbox_programs():
-        assert len(data) == 171 and all(0 <= b <= 127 for b in data)
+    for style, notes, tog in (("toggle", lpd8.P2_NOTES, 1), ("hold", lpd8.P1_NOTES, 0)):
+        progs = lpd8.fxbox_programs(style=style)        # the same program in slots 1 and 2
+        assert [d[6] for d in progs] == [1, 2] and progs[0][7:] == progs[1][7:]
+        assert progs[0][10] == tog and progs[0][11] == notes[0]
+        for data in progs:
+            assert len(data) == 171 and all(0 <= b <= 127 for b in data)
     c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     b = se.Brain(c, [].append, se.Clock(), layout="stems")
     # program 2: NOTE shows effects, CC shows stems (the display follows)
@@ -492,6 +496,16 @@ def test_lpd8_lights():
     assert e.pad_names[0] in e.held, e.held
     fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[0])
     assert not e.held
+    # lit pads: 4 then 8 later = two effects; 4 and 8 hit together = PANIC
+    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[3], velocity=100)
+    time.sleep(fx.LIT_PANIC + 0.05)
+    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[7], velocity=100)
+    assert len(e.held) == 2 and not e.panic_at, e.held
+    fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[3])
+    fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[7])
+    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[3], velocity=100)
+    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[7], velocity=100)
+    assert e.panic_at and not e.held, e.held
 
 
 def test_vertical_mode():

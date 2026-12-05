@@ -58,7 +58,7 @@ The LPD8's own **NOTE / CC** buttons pick what the pads do (PROG CHNG does nothi
 - **NOTE: effects** (below).
 - **CC: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
 
-**Lit stem pads:** press **Set up LPD8 lights** in the hub once. fxbox writes two programs to the LPD8 (the same thing Akai's editor does). Then **PROGRAM + pad 2** on the LPD8 gives you the stem pads, coloured by stem (vocals blue, melody green, bass orange, drums purple) and **red while that stem is out**. **PROGRAM + pad 1** goes back to the effect pads. The LPD8 can't take light changes from a computer while you play, so the lights come from its own toggle mode: after PANIC a red pad stays red until you hit it.
+**Pad lights:** press **Set up** next to Pad lights in the hub once. fxbox writes one program into LPD8 slots 1 and 2, so there's no PROGRAM switching: **NOTE = effects, CC = stems**. The screen follows on your first pad hit after pressing NOTE or CC. **Toggle pads** (default): tap on, tap off, and pads stay lit (red while a stem is out or an effect is on). **Hold pads**: effects play while held, but pads only light while pressed. In toggle mode PANIC is pads 4 and 8 hit together.
 
 Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode. The effect pads work on the deck you last touched (a stem knob or stem pad), deck 1 to start with.
 

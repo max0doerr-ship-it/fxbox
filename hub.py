@@ -128,6 +128,7 @@ DEFAULTS = {
     "serato_mapped": False,  # the one-time Serato mapping has been done
     "lights_done": False,    # the LPD8's pad-light programs have been written once
     "vertical": False,       # LPD8 turned with the pads at the top
+    "pad_style": "toggle",   # LPD8 pads: "toggle" (stay lit) or "hold" (play while held)
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
     "stem_light": "",        # Serato's stem button light: "in" = lit while playing, "out" = lit while out, "" = not learned yet
@@ -489,7 +490,8 @@ class Hub:
         log.info("new track on deck %d: its stems reset", deck + 1)
         import lpd8
         threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
-                         args=(self.settings["midi_name"], self.settings.get("colours"), (2,))).start()
+                         args=(self.settings["midi_name"], self.settings.get("colours"), (1, 2),
+                               self.settings.get("pad_style", "toggle"))).start()
 
     def _learned_light(self, lit_means_out):
         self.settings["stem_light"] = "out" if lit_means_out else "in"
@@ -744,6 +746,8 @@ class Hub:
                 v = None if v is None else lpd8.clean_colours(v)
             if k == "sync_nudge":
                 v = int(max(-80, min(80, int(v))))
+            if k == "pad_style" and v not in ("toggle", "hold"):
+                continue
             if k == "stem_light" and v not in ("", "in", "out"):
                 continue
             if k == "tempo" and v not in ("auto", "manual"):
@@ -956,11 +960,12 @@ def make_handler(hub, shutdown):
                 elif p == "/api/lpd8_lights":
                     import lpd8
                     ok, msg = lpd8.write_programs(hub.settings["midi_name"],
-                                                  hub.settings.get("colours"))
+                                                  hub.settings.get("colours"),
+                                                  style=hub.settings.get("pad_style", "toggle"))
                     log.info("LPD8 lights: %s", msg)
                     hub.say("ok" if ok else "error", msg, seconds=60)
-                    if ok and hub.settings.get("lights_done") != 3:
-                        hub.settings["lights_done"] = 3    # 3 = colours off-first again (4.8)
+                    if ok and hub.settings.get("lights_done") != 4:
+                        hub.settings["lights_done"] = 4    # 4 = one program for NOTE and CC (4.9)
                         save_settings(hub.settings)
                 elif p == "/api/serato_preset":
                     import serato_preset

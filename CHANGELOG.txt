@@ -7,6 +7,14 @@ VERSION 4.9  (4 Dec 2026)  -  Decks turn with the LPD8
 ----------------------------------------------------
   - Pads at top: the Decks card turns too. Deck 1 is the left column and
     deck 2 the right, stems top to bottom, like the turned LPD8.
+  - No more PROGRAM + pad 1/2. Set up writes the same LPD8 program into
+    both slots: NOTE = effects, CC = stems. Press Set up once after
+    updating. The screen switches on your first pad hit after NOTE or CC
+    (those buttons don't send anything fxbox can hear).
+  - Toggle pads (default): tap on, tap off, lit while on. Hold pads: the
+    old hold-to-play effects, lit only while pressed. Switch with the
+    button next to Set up.
+  - Toggle pads: PANIC is pads 4 and 8 hit together.
   - Update restarts fxbox when the files on disk are newer than the
     version running, even if GitHub had nothing new.
 
