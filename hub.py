@@ -127,6 +127,7 @@ DEFAULTS = {
     "serato_mapped": False,  # the one-time Serato mapping has been done
     "lights_done": False,    # the LPD8's pad-light programs have been written once
     "vertical": False,       # LPD8 turned with the pads at the top
+    "new_song": "keep",      # new song on a deck: "keep" its out stems out (lights match) or "reset"
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
 }
@@ -456,7 +457,11 @@ class Hub:
         forgets that deck's stems, and re-sends the LPD8's stem program so
         its lit pads go dark (only if any were out)."""
         b = self.brain
-        if b is None or not b.track_loaded(deck):
+        keep = self.settings.get("new_song", "keep") == "keep"
+        if b is None or not b.track_loaded(deck, keep):
+            return
+        if keep:
+            log.info("new track on deck %d: its out stems switched out again", deck + 1)
             return
         log.info("new track on deck %d: its stems reset", deck + 1)
         import lpd8

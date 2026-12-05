@@ -449,15 +449,19 @@ class Brain:
         with self.lock:
             return [{st: (d, "STEM " + st) in self.state for st in STEMS} for d in (0, 1)]
 
-    def track_loaded(self, deck):
+    def track_loaded(self, deck, keep=True):
         """A new song on this deck: Serato has all its stems playing again.
-        Forget the ones fxbox had out (nothing is sent). True if any were."""
+        keep: switch the stems that were out back out on the new song, so
+        the LPD8's lit pads still match. Else forget them. True if any were."""
         with self.lock:
             mine = {dk for dk in self.state if dk[0] == deck and dk[1].startswith("STEM ")}
             mine |= {dk for dk in self.latched if dk[0] == deck}
             for dk in mine:
-                self.state.pop(dk, None)
-            self.latched -= mine
+                self.state.pop(dk, None)     # Serato has them in now
+            if not keep:
+                self.latched -= mine
+        if keep and mine:
+            self.poke()                      # next tick sends them out again
         return bool(mine)
 
     def _stems_back(self):
