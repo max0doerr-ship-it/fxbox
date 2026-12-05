@@ -410,6 +410,9 @@ def test_lpd8_lights():
     assert factory[15:21] == [1, 127, 0, 0, 0, 0]      # "off" colour (red) comes first
     assert (lpd8.P2_NOTES, lpd8.P2_CCS, lpd8.P2_PROGS, lpd8.P1_CCS) == \
         (fx.LIT_NOTES, fx.LIT_CCS, fx.LIT_PROGS, fx.PAD_CCS)
+    cols = lpd8.default_colours(); cols["stem_rest"][0] = "#123456"
+    v = lpd8.fxbox_programs(cols, vertical=True)[1]   # pads at top: job 0 is physical pad 5
+    assert v[11 + 4 * 16 + 4: 11 + 4 * 16 + 10] == lpd8._rgb((0x12, 0x34, 0x56))
     two = lpd8.fxbox_programs()                     # 1 = hold effects, 2 = toggle stems
     assert (two[0][6], two[0][10], two[1][6], two[1][10]) == (1, 0, 2, 1)
     for data in two:

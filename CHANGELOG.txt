@@ -3,6 +3,15 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.12  (5 Dec 2026)  -  Colours fix
+------------------------------------------
+  - Fixed: with Pads at top on, saved colours went to the wrong pads.
+    Colours now follow the turned LPD8, and turning it re-sends them.
+  - The LPD8 only shows new colours once you pick the program again:
+    after saving, press PROGRAM + pad 1 or PROGRAM + pad 2. fxbox now
+    says so.
+
+
 VERSION 4.11  (4 Dec 2026)  -  Sets itself up
 ---------------------------------------------
   - fxbox sets up the LPD8 by itself when it plugs in (or fxbox starts)

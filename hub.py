@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.11"
+VERSION = "4.12"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -461,7 +461,7 @@ class Hub:
         log.info("new track on deck %d: its stems reset", deck + 1)
         import lpd8
         threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
-                         args=(self.settings["midi_name"], self.settings.get("colours"), (2,))).start()
+                         args=(self.settings["midi_name"], self.settings.get("colours"), (2,), bool(self.settings.get("vertical")))).start()
 
     def auto_setup(self):
         """Do the one-time setup steps by itself: write the LPD8's two
@@ -471,7 +471,7 @@ class Hub:
             import lpd8
             import serato_preset
             if self.settings.get("lights_done") != LIGHTS_VERSION:
-                ok, msg = lpd8.write_programs(self.settings["midi_name"], self.settings.get("colours"))
+                ok, msg = lpd8.write_programs(self.settings["midi_name"], self.settings.get("colours"), vertical=bool(self.settings.get("vertical")))
                 log.info("auto LPD8 setup: %s", msg)
                 if ok:
                     self.settings["lights_done"] = LIGHTS_VERSION
@@ -715,6 +715,11 @@ class Hub:
                 v = bool(v)
             if k == "vertical":
                 fx.VERTICAL = v
+                if v != bool(self.settings.get("vertical")):   # colours follow the pads
+                    import lpd8
+                    threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
+                                     args=(self.settings["midi_name"], self.settings.get("colours"),
+                                           (1, 2), v)).start()
             if k == "fx_pads":
                 if v is not None and not (isinstance(v, list) and len(v) == 8
                                           and all(n in se.ACTIONS for n in v)):
@@ -943,7 +948,8 @@ def make_handler(hub, shutdown):
                 elif p == "/api/lpd8_lights":
                     import lpd8
                     ok, msg = lpd8.write_programs(hub.settings["midi_name"],
-                                                  hub.settings.get("colours"))
+                                                  hub.settings.get("colours"),
+                                                  vertical=bool(hub.settings.get("vertical")))
                     log.info("LPD8 lights: %s", msg)
                     hub.say("ok" if ok else "error", msg, seconds=60)
                     if ok and hub.settings.get("lights_done") != LIGHTS_VERSION:
