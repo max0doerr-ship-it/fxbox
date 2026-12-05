@@ -48,6 +48,8 @@
   .btn.stop:hover { background: #ff5a72; }
   .btn.ghost { background: transparent; }
   .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+  select.btn { max-width: 130px; text-overflow: ellipsis; cursor: pointer; }
+  select.btn option { background: var(--card2); color: var(--text); }
   .btn.sel { background: var(--amber); border-color: var(--amber); color: #1a1200; }
   .btn:disabled { opacity: .5; cursor: default; }
 
@@ -427,7 +429,10 @@
           <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
             <div class="a"></div></div>
           <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
-            <div class="a"><button class="btn sm" id="padStyle" title="Toggle: tap on, tap off, pads stay lit (stems show while out). Hold: effects play while held, pads light only while pressed.">Toggle pads</button><button class="btn sm" id="lights">Set up</button></div></div>
+            <div class="a"><select class="btn sm" id="padStyle" title="Toggle pads: tap on, tap off, pads stay lit. Hold pads: effects play while held. Two programs: PROGRAM + pad 1 = hold effects, PROGRAM + pad 2 = toggle pads. Picking one writes it to the LPD8.">
+              <option value="toggle">Toggle pads</option>
+              <option value="hold">Hold pads</option>
+              <option value="programs">Two programs</option></select><button class="btn sm" id="lights">Set up</button></div></div>
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
@@ -624,10 +629,10 @@ function render() {
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
     const lit = s.settings.lights_done === 4;
     check("ckLights", lit, lit ?
-      "NOTE = effects · CC = stems · no PROGRAM switching" :
+      (s.settings.pad_style === "programs" ? "PROGRAM + pad 1 = hold effects · PROGRAM + pad 2 = toggle pads" : "NOTE = effects · CC = stems · no PROGRAM switching") :
       s.settings.lights_done ? "press Set up again: one LPD8 program now does NOTE and CC" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
-    setText($("padStyle"), (s.settings.pad_style || "toggle") === "hold" ? "Hold pads" : "Toggle pads");
+    if (document.activeElement !== $("padStyle")) $("padStyle").value = s.settings.pad_style || "toggle";
     const mapped = s.settings.serato_mapped === 2;
     check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
       s.settings.serato_mapped ? "press Install again for the new loop and snare pads, then Load it in Serato"
@@ -674,9 +679,8 @@ $("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
 // one LPD8 program for NOTE and CC: toggle (stays lit) or hold; Set up writes it
-$("padStyle").onclick = async () => {
-  const next = (S?.settings?.pad_style || "toggle") === "toggle" ? "hold" : "toggle";
-  await act("/api/settings", {pad_style: next});
+$("padStyle").onchange = async e => {
+  await act("/api/settings", {pad_style: e.target.value});
   act("/api/lpd8_lights");
 };
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };

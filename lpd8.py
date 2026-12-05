@@ -11,6 +11,8 @@ there's no PROGRAM + pad switching: NOTE = effects, CC = stems.
                             (notes 48-55, CC 20-27, prog 8-15)
   style "hold":             pads play while held, lit only while held
                             (notes 36-43, CC 12-19)
+  style "programs":         the pre-4.9 pair: program 1 hold, program 2
+                            toggle (switch with PROGRAM + pad 1 / pad 2)
 
 SysEx layout from the Akai editor (captured by github.com/stephensrmmartin/lpd8mk2):
   F0 47 7F 4C 01 01 29 <program 1-4>
@@ -100,11 +102,14 @@ def clean_colours(colours):
     return out
 
 
-STYLES = ("toggle", "hold")
+STYLES = ("toggle", "hold", "programs")
 
 
 def fxbox_programs(colours=None, style="toggle"):
     c = {k: [unhex(h) for h in v] for k, v in clean_colours(colours).items()}
+    if style == "programs":       # the old two: 1 = hold effects, 2 = toggle stems
+        return [program_sysex(1, P1_NOTES, P1_CCS, P1_PROGS, c["fx_rest"], c["fx_hit"], toggle=False),
+                program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"], toggle=True)]
     if style == "hold":
         return [program_sysex(p, P1_NOTES, P1_CCS, P1_PROGS, c["fx_rest"], c["fx_hit"], toggle=False)
                 for p in (1, 2)]
@@ -140,5 +145,8 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2), style="toggle"
         return False, ("Couldn't send to the LPD8: another app has it open. Close that "
                        "app (the Akai editor, say) and press Set up again. "
                        f"(Details: {'; '.join(errors)})")
+    if style == "programs":
+        return True, ("LPD8 set up: PROGRAM + pad 1 = hold effects, PROGRAM + pad 2 = "
+                      "toggle pads (CC = stems, lit while out).")
     return True, ("LPD8 set up: NOTE = effects, CC = stems, on either program. "
                   "The screen switches on your first pad hit after NOTE or CC.")

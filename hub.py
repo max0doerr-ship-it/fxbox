@@ -128,7 +128,7 @@ DEFAULTS = {
     "serato_mapped": False,  # the one-time Serato mapping has been done
     "lights_done": False,    # the LPD8's pad-light programs have been written once
     "vertical": False,       # LPD8 turned with the pads at the top
-    "pad_style": "toggle",   # LPD8 pads: "toggle" (stay lit) or "hold" (play while held)
+    "pad_style": "toggle",   # LPD8 pads: "toggle" (stay lit), "hold", or "programs" (1 hold, 2 toggle)
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
     "stem_light": "",        # Serato's stem button light: "in" = lit while playing, "out" = lit while out, "" = not learned yet
@@ -746,7 +746,7 @@ class Hub:
                 v = None if v is None else lpd8.clean_colours(v)
             if k == "sync_nudge":
                 v = int(max(-80, min(80, int(v))))
-            if k == "pad_style" and v not in ("toggle", "hold"):
+            if k == "pad_style" and v not in ("toggle", "hold", "programs"):
                 continue
             if k == "stem_light" and v not in ("", "in", "out"):
                 continue

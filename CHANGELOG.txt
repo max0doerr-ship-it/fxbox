@@ -12,8 +12,9 @@ VERSION 4.9  (4 Dec 2026)  -  Decks turn with the LPD8
     updating. The screen switches on your first pad hit after NOTE or CC
     (those buttons don't send anything fxbox can hear).
   - Toggle pads (default): tap on, tap off, lit while on. Hold pads: the
-    old hold-to-play effects, lit only while pressed. Switch with the
-    button next to Set up.
+    old hold-to-play effects, lit only while pressed. Two programs: the
+    old way (PROGRAM + pad 1 = hold effects, pad 2 = toggle pads). Pick
+    in the menu next to Set up; picking writes it to the LPD8.
   - Toggle pads: PANIC is pads 4 and 8 hit together.
   - Update restarts fxbox when the files on disk are newer than the
     version running, even if GitHub had nothing new.
