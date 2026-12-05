@@ -370,6 +370,8 @@ class Brain:
         """Stem pads (LPD8 program 2): each stem follows its pad's light."""
         for i, out in flips:
             dk = stem_pad(STEM_PADS[i])
+            if out is None:
+                out = dk not in self.latched
             self.latched = self.latched | {dk} if out else self.latched - {dk}
         return set(self.latched), {}
 
@@ -380,6 +382,8 @@ class Brain:
             for ev, t in self.c.pop_events():
                 if ev == "tap":
                     self.clock.tap(now - max(0.0, time.monotonic() - t))
+                elif ev.startswith("flip"):              # patched LPD8: a hit flips the stem
+                    flips.append((int(ev[4:]), None))
                 elif ev.startswith("stem"):              # lit pad: stem out / back
                     i, lit = ev[4:].split("=")
                     if lit == "1":

@@ -3,6 +3,19 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.13  (5 Dec 2026)  -  Patched LPD8: fxbox does the lights
+-------------------------------------------------------------------
+  - New "Patched LPD8" switch (Setup > Pad lights). Turn it on only after
+    flashing the lpd8-led-midi firmware patch onto the LPD8
+    (github.com/MichaelStani/lpd8-led-midi, firmware V0249). Then fxbox
+    colours every stem pad itself: stem colour while it plays, the "out"
+    colour while it's out. A new song resets just that deck, and the
+    lights always match. No PROGRAM presses needed.
+  - With it on, program 2's pads are normal (not toggle) pads: each hit
+    takes a stem out or brings it back.
+  - Removed the Light test button (it showed the stock LPD8 can't).
+
+
 VERSION 4.12  (5 Dec 2026)  -  Colours fix
 ------------------------------------------
   - Fixed: with Pads at top on, saved colours went to the wrong pads.
@@ -10,9 +23,6 @@ VERSION 4.12  (5 Dec 2026)  -  Colours fix
   - The LPD8 only shows new colours once you pick the program again:
     after saving, press PROGRAM + pad 1 or PROGRAM + pad 2. fxbox now
     says so.
-  - Light test button (Setup > Pad lights): tries 5 ways for fxbox to
-    light a single LPD8 pad itself. If one works, fxbox can keep every
-    pad light right on its own.
   - New song on a deck: all its stems come back. Press PROGRAM + pad 2
     on the LPD8 to clear the lit pads (it reloads the program dark).
     Note: that clears the other deck's lit pads too.

@@ -100,15 +100,16 @@ def clean_colours(colours):
     return out
 
 
-def fxbox_programs(colours=None, vertical=False):
+def fxbox_programs(colours=None, vertical=False, patched=False):
     c = {k: [unhex(h) for h in v] for k, v in clean_colours(colours).items()}
     if vertical:      # pads at top: physical pad i does job (i + 4) % 8
         c = {k: [v[(i + 4) % 8] for i in range(8)] for k, v in c.items()}
     return [program_sysex(1, P1_NOTES, P1_CCS, P1_PROGS, c["fx_rest"], c["fx_hit"], toggle=False),
-            program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"], toggle=True)]
+            program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"],
+                          toggle=not patched)]   # patched: fxbox does the lights
 
 
-def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False):
+def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False, patched=False):
     """Send fxbox's two programs to the LPD8. Returns (ok, plain message)."""
     try:
         import mido
@@ -124,7 +125,7 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False
     for name in names:
         try:
             with mido.open_output(name) as out:
-                for data in fxbox_programs(colours, vertical):
+                for data in fxbox_programs(colours, vertical, patched):
                     if data[6] not in only:
                         continue
                     out.send(mido.Message("sysex", data=data))
@@ -141,43 +142,13 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False
                   "when you pick it.")
 
 
-# Light test: can the computer light a pad by itself? Each step tries one
-# kind of message on pad 1 (program 2), then the matching "off".
-PROBES = [
-    ("note on, channel 10", lambda m: [m.Message("note_on", channel=9, note=P2_NOTES[0], velocity=127),
-                                       m.Message("note_off", channel=9, note=P2_NOTES[0], velocity=0)]),
-    ("CC, channel 10", lambda m: [m.Message("control_change", channel=9, control=P2_CCS[0], value=127),
-                                  m.Message("control_change", channel=9, control=P2_CCS[0], value=0)]),
-    ("note on, channel 1", lambda m: [m.Message("note_on", channel=0, note=P2_NOTES[0], velocity=127),
-                                      m.Message("note_off", channel=0, note=P2_NOTES[0], velocity=0)]),
-    ("CC, channel 1", lambda m: [m.Message("control_change", channel=0, control=P2_CCS[0], value=127),
-                                 m.Message("control_change", channel=0, control=P2_CCS[0], value=0)]),
-    ("note on, program 1 note", lambda m: [m.Message("note_on", channel=9, note=P1_NOTES[0], velocity=127),
-                                           m.Message("note_off", channel=9, note=P1_NOTES[0], velocity=0)]),
-]
-
-
-def probe(name_filter="LPD8", say=lambda step, text: None, hold=2.5):
-    """Send each probe to the LPD8: on, wait, off, wait. say(step, text)
-    reports which test is running, so the person can tell which one lit
-    pad 1. Returns (ok, message)."""
-    try:
-        import mido
-        names = [n for n in mido.get_output_names() if name_filter.lower() in n.lower()] or \
-                [n for n in mido.get_output_names() if "lpd8" in n.lower()]
-    except Exception as e:
-        return False, f"Can't read MIDI devices: {e}"
-    if not names:
-        return False, "LPD8 not found."
-    try:
-        with mido.open_output(names[0]) as out:
-            for k, (label, make) in enumerate(PROBES, 1):
-                on, off = make(mido)
-                say(k, f"Light test {k} of {len(PROBES)} ({label}): is pad 1 lit?")
-                out.send(on)
-                time.sleep(hold)
-                out.send(off)
-                time.sleep(0.8)
-    except Exception as e:
-        return False, f"Couldn't send to the LPD8: {e}"
-    return True, "Light test done. Tell Claude which test number lit pad 1 (or none)."
+# With the lpd8-led-midi firmware patch (github.com/MichaelStani/lpd8-led-midi,
+# firmware V0249) the LPD8 takes pad colours from the computer: CC 20 + 3p + c
+# sets pad p's resting colour, CC 64 + 3p + c its pressed colour (c = R, G, B,
+# values 0-127), on any channel. Pad p counts from the active program's first
+# note. Colours reset when the program is switched.
+def led_messages(pad, rgb, pressed=False, channel=9):
+    import mido
+    base = (64 if pressed else 20) + 3 * pad
+    return [mido.Message("control_change", channel=channel, control=base + k,
+                         value=max(0, min(127, int(v) // 2))) for k, v in enumerate(rgb)]

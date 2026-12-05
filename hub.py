@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.12"
+VERSION = "4.13"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -127,6 +127,7 @@ DEFAULTS = {
     "serato_mapped": False,  # the one-time Serato mapping has been done
     "lights_done": False,    # the LPD8's pad-light programs have been written once
     "vertical": False,       # LPD8 turned with the pads at the top
+    "led_pads": False,       # LPD8 has the lpd8-led-midi firmware patch: fxbox colours the pads
     "new_song": "reset",     # new song on a deck: "reset" its stems (PROGRAM + pad 2 clears the lights) or "keep" them out
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
@@ -237,6 +238,7 @@ class Hub:
     def __init__(self):
         self.settings = load_settings()
         fx.VERTICAL = bool(self.settings.get("vertical"))
+        fx.LED_PADS = bool(self.settings.get("led_pads"))
         self.controls = self._new_controls()
         self.link = None
         self.brain = None            # Serato mode: pads -> MIDI to Serato
@@ -259,6 +261,57 @@ class Hub:
         self.midi = Midi(self)
         self.reconnecting = False
         threading.Thread(target=self._watchdog, daemon=True).start()
+        self.leds_sent = {}              # physical pad -> colour fxbox last sent
+        threading.Thread(target=self._led_loop, daemon=True, name="leds").start()
+
+    # ---- patched LPD8: fxbox colours the stem pads itself ---------------------------
+    def _led_loop(self):
+        """With the lpd8-led-midi firmware patch, keep each stem pad's colour
+        right: the stem colour while it plays, the 'out' colour while it's out.
+        Only on program 2 (stems), and only what changed."""
+        out = None
+        refresh = 0.0
+        while True:
+            time.sleep(0.05)
+            if time.monotonic() - refresh > 1.0:       # re-send now and then, in case
+                refresh = time.monotonic()            # the LPD8 reloaded its program
+                self.leds_sent = {}
+            b = self.brain
+            if not self.settings.get("led_pads") or b is None or \
+                    self.settings.get("layout") != "stems":
+                self.leds_sent = {}
+                continue
+            try:
+                import lpd8
+                if out is None:
+                    import mido
+                    want = self.settings["midi_name"].lower()
+                    names = [n for n in mido.get_output_names() if want in n.lower()]
+                    if not names:
+                        continue
+                    out = mido.open_output(names[0])
+                cols = lpd8.clean_colours(self.settings.get("colours"))
+                stems = b.stems()
+                for i in range(8):                       # physical pad i
+                    job = fx.place(i)
+                    deck, key = se.stem_pad(se.STEM_PADS[job])
+                    gone = stems[deck][key[5:]]
+                    rgb = lpd8.unhex(cols["stem_out" if gone else "stem_rest"][job])
+                    if self.leds_sent.get(i) != rgb:
+                        for m in lpd8.led_messages(i, rgb):
+                            out.send(m)
+                        for m in lpd8.led_messages(i, rgb, pressed=True):
+                            out.send(m)
+                        self.leds_sent[i] = rgb
+            except Exception as e:
+                log.warning("pad colours: %s", e)
+                try:
+                    out and out.close()
+                except Exception:
+                    pass
+                out = None
+                self.leds_sent = {}
+                time.sleep(2)
 
     def _watchdog(self):
         """If the MIDI link to Serato drops out (loopMIDI closed), keep trying
@@ -460,13 +513,15 @@ class Hub:
         keep = self.settings.get("new_song", "reset") == "keep"
         if b is None or not b.track_loaded(deck, keep):
             return
-        if keep:
-            log.info("new track on deck %d: its out stems switched out again", deck + 1)
+        if keep or self.settings.get("led_pads"):     # patched LPD8: the colours follow by themselves
+            log.info("new track on deck %d: %s", deck + 1,
+                     "its out stems switched out again" if keep else "its stems reset")
             return
         log.info("new track on deck %d: its stems reset", deck + 1)
         import lpd8
         threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
-                         args=(self.settings["midi_name"], self.settings.get("colours"), (2,), bool(self.settings.get("vertical")))).start()
+                         args=(self.settings["midi_name"], self.settings.get("colours"), (2,), bool(self.settings.get("vertical")),
+                               bool(self.settings.get("led_pads")))).start()
 
     def auto_setup(self):
         """Do the one-time setup steps by itself: write the LPD8's two
@@ -476,7 +531,7 @@ class Hub:
             import lpd8
             import serato_preset
             if self.settings.get("lights_done") != LIGHTS_VERSION:
-                ok, msg = lpd8.write_programs(self.settings["midi_name"], self.settings.get("colours"), vertical=bool(self.settings.get("vertical")))
+                ok, msg = lpd8.write_programs(self.settings["midi_name"], self.settings.get("colours"), vertical=bool(self.settings.get("vertical")), patched=bool(self.settings.get("led_pads")))
                 log.info("auto LPD8 setup: %s", msg)
                 if ok:
                     self.settings["lights_done"] = LIGHTS_VERSION
@@ -718,13 +773,22 @@ class Hub:
                 changed_port = True
             if k in ("link", "vertical"):
                 v = bool(v)
+            if k == "led_pads":
+                v = bool(v)
+                fx.LED_PADS = v
+                if v != bool(self.settings.get("led_pads")):   # program 2: momentary when patched
+                    import lpd8
+                    threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
+                                     args=(self.settings["midi_name"], self.settings.get("colours"),
+                                           (2,), bool(self.settings.get("vertical")), v)).start()
+                    self.leds_sent = {}
             if k == "vertical":
                 fx.VERTICAL = v
                 if v != bool(self.settings.get("vertical")):   # colours follow the pads
                     import lpd8
                     threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
                                      args=(self.settings["midi_name"], self.settings.get("colours"),
-                                           (1, 2), v)).start()
+                                           (1, 2), v, bool(self.settings.get("led_pads")))).start()
             if k == "fx_pads":
                 if v is not None and not (isinstance(v, list) and len(v) == 8
                                           and all(n in se.ACTIONS for n in v)):
@@ -954,20 +1018,13 @@ def make_handler(hub, shutdown):
                     import lpd8
                     ok, msg = lpd8.write_programs(hub.settings["midi_name"],
                                                   hub.settings.get("colours"),
-                                                  vertical=bool(hub.settings.get("vertical")))
+                                                  vertical=bool(hub.settings.get("vertical")),
+                                                  patched=bool(hub.settings.get("led_pads")))
                     log.info("LPD8 lights: %s", msg)
                     hub.say("ok" if ok else "error", msg, seconds=60)
                     if ok and hub.settings.get("lights_done") != LIGHTS_VERSION:
                         hub.settings["lights_done"] = LIGHTS_VERSION
                         save_settings(hub.settings)
-                elif p == "/api/lpd8_probe":
-                    import lpd8
-                    def run():
-                        ok, msg = lpd8.probe(hub.settings["midi_name"],
-                                             lambda k, t: hub.say("ok", t, seconds=4))
-                        log.info("LPD8 light test: %s", msg)
-                        hub.say("ok" if ok else "error", msg, seconds=60)
-                    threading.Thread(target=run, daemon=True, name="probe").start()
                 elif p == "/api/serato_preset":
                     import serato_preset
                     ok, msg = serato_preset.install()
