@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.10"
+VERSION = "4.11"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -155,6 +155,9 @@ def save_settings(s):
 # MIDI: finds the LPD8 and reconnects when it's plugged in later
 # --------------------------------------------------------------------------
 
+LIGHTS_VERSION = 5     # settings "lights_done": 5 = program 1 effects, 2 stems (4.10)
+
+
 class Midi:
     def __init__(self, hub):
         self.hub = hub
@@ -215,6 +218,7 @@ class Midi:
                 try:
                     self.ports[n] = mido.open_input(n, callback=self._callback)
                     log.info("MIDI connected: %s", n)
+                    self.hub.auto_setup()
                 except Exception as e:
                     self.error = f"Couldn't open {n}: {e}"
 
@@ -458,6 +462,31 @@ class Hub:
         import lpd8
         threading.Thread(target=lpd8.write_programs, daemon=True, name="lights",
                          args=(self.settings["midi_name"], self.settings.get("colours"), (2,))).start()
+
+    def auto_setup(self):
+        """Do the one-time setup steps by itself: write the LPD8's two
+        programs when they're missing or old, and install the Serato preset
+        when it's missing or old. Runs in the background."""
+        def run():
+            import lpd8
+            import serato_preset
+            if self.settings.get("lights_done") != LIGHTS_VERSION:
+                ok, msg = lpd8.write_programs(self.settings["midi_name"], self.settings.get("colours"))
+                log.info("auto LPD8 setup: %s", msg)
+                if ok:
+                    self.settings["lights_done"] = LIGHTS_VERSION
+                    self.say("ok", "LPD8 set up by itself: PROGRAM + pad 1 = effects, "
+                                   "PROGRAM + pad 2 = stems.", seconds=20)
+            if self.settings.get("serato_mapped") != 2:
+                ok, msg = serato_preset.install()
+                log.info("auto Serato preset: %s", msg)
+                if ok:
+                    self.settings["serato_mapped"] = 2
+            try:
+                save_settings(self.settings)
+            except Exception as e:
+                log.warning("couldn't save settings: %s", e)
+        threading.Thread(target=run, daemon=True, name="auto-setup").start()
 
     def say(self, level, text, seconds=30):
         """A one-off message in the status area (clears itself)."""
@@ -917,8 +946,8 @@ def make_handler(hub, shutdown):
                                                   hub.settings.get("colours"))
                     log.info("LPD8 lights: %s", msg)
                     hub.say("ok" if ok else "error", msg, seconds=60)
-                    if ok and hub.settings.get("lights_done") != 5:
-                        hub.settings["lights_done"] = 5    # 5 = program 1 effects, 2 stems (4.10)
+                    if ok and hub.settings.get("lights_done") != LIGHTS_VERSION:
+                        hub.settings["lights_done"] = LIGHTS_VERSION
                         save_settings(hub.settings)
                 elif p == "/api/serato_preset":
                     import serato_preset
