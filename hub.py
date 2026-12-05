@@ -17,7 +17,6 @@ Your choices are saved in settings.json next to this file.
 The LPD8 is picked up automatically, even if you plug it in later.
 """
 
-import collections
 import json
 import logging
 import os

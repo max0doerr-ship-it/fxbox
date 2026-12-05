@@ -234,7 +234,7 @@ class Brain:
     everything fxbox turned on back off."""
 
     def __init__(self, controls, send, clock, layout="fx"):
-        self.layout = layout             # "fx" or "stems" (hit = flip)
+        self.layout = layout             # "fx" or "stems"
         self.latched = set()             # STEMS layout: (deck, key) switched off
         self.panic_seen = controls.panic_at
         self.c = controls
@@ -253,6 +253,7 @@ class Brain:
         self.loop_latched = None         # LOOP pad tapped: that loop stays on
         self.loop_press = {}             # LOOP pad name -> press counter seen
         self.loop_at = 0.0               # when the loop was switched on
+        self.loop_deck = 0               # ... and on which deck
         self.loop_seen = controls.counter   # presses before this don't count
         self.stem_back = []              # (pad, time): stem pads gone dark, waiting
         self.snare_step = None           # SNARE ROLL: last grid step it played
@@ -307,9 +308,6 @@ class Brain:
             on.add(f"ROLL{ROLL_LENS.index(roll[1])}")
         if "REVERSE" in held:
             on.add("CENSOR")
-        loop = self._loop_now(held, stamps, now)
-        if loop:
-            on.add("LOOP%d" % LOOPS[loop])
         out = set()
         if "BASS KILL" in held:
             out.add("BASS")
@@ -318,7 +316,13 @@ class Brain:
         if "ECHO OUT" in held and now >= self.started["ECHO OUT"][1]:
             out |= set(STEMS)
         on |= {"STEM " + s for s in out}
-        return {(self.deck, key) for key in on}, ccs
+        return {(self.deck, key) for key in on} | self._loop_on(now), ccs
+
+    def _loop_on(self, now):
+        """The loop stays on its own deck, and keeps going while the stem
+        pads are used."""
+        loop = self._loop_now(now)
+        return {(self.loop_deck, "LOOP%d" % LOOPS[loop])} if loop else set()
 
     def _loops(self, held, stamps, now):
         """LOOP pads: one press turns the loop on, the next press turns it
@@ -337,8 +341,9 @@ class Brain:
                 else:
                     self.loop_latched = name
                     self.loop_at = stamps.get(name, now)
+                    self.loop_deck = self.deck
 
-    def _loop_now(self, held, stamps, now):
+    def _loop_now(self, now):
         """The loop Serato should be playing (after GRACE, so PANIC on pads
         4 + 8 never starts LOOP 8)."""
         if self.loop_latched and now - self.loop_at >= GRACE:
@@ -362,13 +367,10 @@ class Brain:
             self.snare_step = (step, rate)
 
     def want_stems(self, flips=()):
-        """Stems layout (CC): each hit flips one stem."""
-        for f in flips:
-            if isinstance(f, tuple):          # LPD8 program 2: set to what the light shows
-                dk = stem_pad(STEM_PADS[f[0]])
-                self.latched = self.latched | {dk} if f[1] else self.latched - {dk}
-            else:                             # CC hit: flip
-                self.latched ^= {stem_pad(STEM_PADS[f])}
+        """Stem pads (LPD8 program 2): each stem follows its pad's light."""
+        for i, out in flips:
+            dk = stem_pad(STEM_PADS[i])
+            self.latched = self.latched | {dk} if out else self.latched - {dk}
         return set(self.latched), {}
 
     def tick(self, now=None):
@@ -378,8 +380,6 @@ class Brain:
             for ev, t in self.c.pop_events():
                 if ev == "tap":
                     self.clock.tap(now - max(0.0, time.monotonic() - t))
-                elif ev.startswith("flip"):
-                    flips.append(int(ev[4:]))
                 elif ev.startswith("stem"):              # lit pad: stem out / back
                     i, lit = ev[4:].split("=")
                     if lit == "1":
@@ -402,10 +402,11 @@ class Brain:
                         self.deck = i // 4
                 if flips:
                     f = flips[-1]
-                    self.deck = stem_pad(STEM_PADS[f[0] if isinstance(f, tuple) else f])[0]
+                    self.deck = stem_pad(STEM_PADS[f[0]])[0]
             deck = self.deck
             if self.layout == "stems":
                 on, ccs = self.want_stems(flips)
+                on |= self._loop_on(now)
                 self.bpm, self.beat = self.clock.bpm_beat(now)
             else:
                 on, ccs = self.want(now)

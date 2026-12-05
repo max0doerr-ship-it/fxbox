@@ -15,6 +15,8 @@ VERSION 4.10  (4 Dec 2026)  -  Two programs, loops press on / off, fast pads
   - Fixed: hitting pads fast could flip the screen (and the pads) to
     stems. Releases on program 1 never switch anything now.
   - Program 2 stem pads work even while the screen shows effects.
+  - A loop keeps going on its own deck while you use the stem pads
+    (it used to stop when the screen switched to stems).
   - Slimmer: removed the unused Serato stem-light following code and the
     MIDI message list fxbox kept for the old activity box.
 

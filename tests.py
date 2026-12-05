@@ -233,10 +233,21 @@ def test_loop_pads():
     fx.handle_midi(c, "control_change", control=fx.PAD_CCS[6], value=127)   # off
     b.tick(time.perf_counter() + 0.06)
     assert b.loop_latched is None and note("LOOP4")[-1][3] == 0, out
+    # a loop keeps going on its deck while stem pads are used (program 2)
+    c.pad(4, True, "lpd8"); c.pad(4, False, "lpd8")     # LOOP 1 on, deck 1
+    b.tick(time.perf_counter() + 0.06)
+    b.layout = "stems"
+    fx.handle_midi(c, "control_change", control=fx.LIT_CCS[0], value=127)   # deck 2 vocals out
+    b.tick(time.perf_counter() + 0.06)
+    assert {(0, "LOOP1"), (1, "STEM VOCALS")} <= set(b.state), b.state
+    b.layout = "fx"
+    c.pad(4, True, "lpd8"); c.pad(4, False, "lpd8")     # LOOP 1 off
+    b.tick(time.perf_counter() + 0.06)
+    assert (0, "LOOP1") not in b.state, b.state
     out.clear()
-    c.pad(3, True, "lpd8"); c.pad(7, True, "virtual")   # PANIC
+    c.pad(3, True, "lpd8"); c.pad(7, True, "virtual")   # PANIC: stems back, no loop
     b.tick(time.perf_counter() + 0.2)
-    assert not out and not b.state, out
+    assert not note("LOOP8") and not b.state, out
 
 
 def test_snare_roll():
