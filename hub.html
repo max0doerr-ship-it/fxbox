@@ -429,7 +429,7 @@
           <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
             <div class="a"></div></div>
           <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
-            <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
+            <div class="a"><button class="btn sm" id="probe" title="Tries 5 ways of lighting pad 1 from the computer. Go to PROGRAM + pad 2 with pad 1 dark first, then watch pad 1.">Light test</button><button class="btn sm" id="lights">Set up</button></div></div>
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
@@ -674,6 +674,7 @@ async function act(path, body = {}) {
 
 $("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
 $("installCable").onclick = () => act("/api/install_cable");
+$("probe").onclick = () => act("/api/lpd8_probe");
 $("lights").onclick = () => act("/api/lpd8_lights");
 
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };

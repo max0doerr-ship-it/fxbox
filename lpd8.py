@@ -139,3 +139,45 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False
     return True, ("LPD8 set up. To see new colours, press PROGRAM + pad 1 (effects) "
                   "or PROGRAM + pad 2 (stems) on the LPD8: it only reloads a program "
                   "when you pick it.")
+
+
+# Light test: can the computer light a pad by itself? Each step tries one
+# kind of message on pad 1 (program 2), then the matching "off".
+PROBES = [
+    ("note on, channel 10", lambda m: [m.Message("note_on", channel=9, note=P2_NOTES[0], velocity=127),
+                                       m.Message("note_off", channel=9, note=P2_NOTES[0], velocity=0)]),
+    ("CC, channel 10", lambda m: [m.Message("control_change", channel=9, control=P2_CCS[0], value=127),
+                                  m.Message("control_change", channel=9, control=P2_CCS[0], value=0)]),
+    ("note on, channel 1", lambda m: [m.Message("note_on", channel=0, note=P2_NOTES[0], velocity=127),
+                                      m.Message("note_off", channel=0, note=P2_NOTES[0], velocity=0)]),
+    ("CC, channel 1", lambda m: [m.Message("control_change", channel=0, control=P2_CCS[0], value=127),
+                                 m.Message("control_change", channel=0, control=P2_CCS[0], value=0)]),
+    ("note on, program 1 note", lambda m: [m.Message("note_on", channel=9, note=P1_NOTES[0], velocity=127),
+                                           m.Message("note_off", channel=9, note=P1_NOTES[0], velocity=0)]),
+]
+
+
+def probe(name_filter="LPD8", say=lambda step, text: None, hold=2.5):
+    """Send each probe to the LPD8: on, wait, off, wait. say(step, text)
+    reports which test is running, so the person can tell which one lit
+    pad 1. Returns (ok, message)."""
+    try:
+        import mido
+        names = [n for n in mido.get_output_names() if name_filter.lower() in n.lower()] or \
+                [n for n in mido.get_output_names() if "lpd8" in n.lower()]
+    except Exception as e:
+        return False, f"Can't read MIDI devices: {e}"
+    if not names:
+        return False, "LPD8 not found."
+    try:
+        with mido.open_output(names[0]) as out:
+            for k, (label, make) in enumerate(PROBES, 1):
+                on, off = make(mido)
+                say(k, f"Light test {k} of {len(PROBES)} ({label}): is pad 1 lit?")
+                out.send(on)
+                time.sleep(hold)
+                out.send(off)
+                time.sleep(0.8)
+    except Exception as e:
+        return False, f"Couldn't send to the LPD8: {e}"
+    return True, "Light test done. Tell Claude which test number lit pad 1 (or none)."

@@ -960,6 +960,14 @@ def make_handler(hub, shutdown):
                     if ok and hub.settings.get("lights_done") != LIGHTS_VERSION:
                         hub.settings["lights_done"] = LIGHTS_VERSION
                         save_settings(hub.settings)
+                elif p == "/api/lpd8_probe":
+                    import lpd8
+                    def run():
+                        ok, msg = lpd8.probe(hub.settings["midi_name"],
+                                             lambda k, t: hub.say("ok", t, seconds=4))
+                        log.info("LPD8 light test: %s", msg)
+                        hub.say("ok" if ok else "error", msg, seconds=60)
+                    threading.Thread(target=run, daemon=True, name="probe").start()
                 elif p == "/api/serato_preset":
                     import serato_preset
                     ok, msg = serato_preset.install()
