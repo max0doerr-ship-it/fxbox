@@ -7,6 +7,8 @@ VERSION 4.9  (4 Dec 2026)  -  Decks turn with the LPD8
 ----------------------------------------------------
   - Pads at top: the Decks card turns too. Deck 1 is the left column and
     deck 2 the right, stems top to bottom, like the turned LPD8.
+  - Update restarts fxbox when the files on disk are newer than the
+    version running, even if GitHub had nothing new.
 
 
 VERSION 4.8  (4 Dec 2026)  -  NOTE / CC switch the screen, no more lag

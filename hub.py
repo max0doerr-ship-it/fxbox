@@ -1064,6 +1064,15 @@ def do_update(progress=lambda step, text, frac=None: None):
         return f"Couldn't update: {why}", False
     _, new = git("rev-parse", "HEAD")
     if new == old:
+        # the files may already be newer than what's running (put there
+        # some other way): restart onto them
+        try:
+            with open(os.path.join(HERE, "hub.py"), encoding="utf-8") as f:
+                disk = next((l.split('"')[1] for l in f if l.startswith("VERSION = ")), VERSION)
+        except Exception:
+            disk = VERSION
+        if disk != VERSION:
+            return f"Restarting onto v{disk}", True
         return "Up to date", False
     _, changed = git("diff", "--name-only", old, new)
     if "requirements.txt" in changed.split():
