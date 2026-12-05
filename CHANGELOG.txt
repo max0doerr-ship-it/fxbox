@@ -3,6 +3,13 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.14  (5 Dec 2026)  -  New songs keep your stems
+--------------------------------------------------------
+  - New song on a deck: the stems you had out stay out on the new song,
+    so the LPD8's lit pads are always right. No PROGRAM presses. Tap a
+    pad to bring its stem back.
+
+
 VERSION 4.13  (5 Dec 2026)  -  Patched LPD8: fxbox does the lights
 -------------------------------------------------------------------
   - New "Patched LPD8" switch (Setup > Pad lights). Turn it on only after

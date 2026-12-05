@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.13"
+VERSION = "4.14"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -128,7 +128,7 @@ DEFAULTS = {
     "lights_done": False,    # the LPD8's pad-light programs have been written once
     "vertical": False,       # LPD8 turned with the pads at the top
     "led_pads": False,       # LPD8 has the lpd8-led-midi firmware patch: fxbox colours the pads
-    "new_song": "reset",     # new song on a deck: "reset" its stems (PROGRAM + pad 2 clears the lights) or "keep" them out
+    "keep_stems": True,      # new song on a deck: keep its out stems out (lights stay right), else reset them
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
 }
@@ -510,7 +510,7 @@ class Hub:
         forgets that deck's stems, and re-sends the LPD8's stem program so
         its lit pads go dark (only if any were out)."""
         b = self.brain
-        keep = self.settings.get("new_song", "reset") == "keep"
+        keep = bool(self.settings.get("keep_stems", True))
         if b is None or not b.track_loaded(deck, keep):
             return
         if keep or self.settings.get("led_pads"):     # patched LPD8: the colours follow by themselves
