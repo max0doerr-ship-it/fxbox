@@ -210,26 +210,28 @@ def test_serato_toggles_shared():
 
 
 def test_loop_pads():
-    """LOOP pads: a tap keeps the loop on until tapped again, a hold loops
-    only while held, PANIC (pads 4 + 8) stops it and never starts one."""
+    """LOOP pads: one press turns the loop on, the next press turns it off,
+    whether the pad is held or tapped, on hold or toggle (lit) pads. PANIC
+    (pads 4 + 8) stops it and never starts one."""
     c, b, out = brain(se.PADS)
     note = lambda n: [m for m in out if m[2] == se.TARGETS[n][1]]
     t = time.perf_counter()
-    c.pad(5, True, "lpd8"); b.tick(t + 0.06)            # LOOP 2 down
+    c.pad(5, True, "lpd8"); b.tick(t + 0.06)            # LOOP 2 pressed: on
     assert note("LOOP2") == [("note_on", 13, 41, 127)], out
-    c.pad(5, False, "lpd8"); b.tick(t + 0.1)            # quick tap: stays on
+    c.pad(5, False, "lpd8"); b.tick(t + 1.0)            # let go (even after a second): stays on
     assert len(note("LOOP2")) == 1 and b.loop_latched == "LOOP 2"
-    c.pad(5, True, "lpd8"); b.tick(time.perf_counter() + 0.06)   # tap again: off
+    c.pad(5, True, "lpd8"); b.tick(time.perf_counter() + 0.06)   # pressed again: off
     assert note("LOOP2")[-1] == ("note_on", 13, 41, 0), out
     c.pad(5, False, "lpd8"); b.tick()
     assert not b.state
     out.clear()
-    c.pad(6, True, "lpd8"); b.tick(time.perf_counter() + 0.06)   # LOOP 4 held
-    cnt, t0, was = b.loop_press["LOOP 4"]
-    b.loop_press["LOOP 4"] = (cnt, t0 - 1.0, was)       # held a second
-    c.pad(6, False, "lpd8")
-    b.tick()
-    assert note("LOOP4")[-1][3] == 0 and b.loop_latched is None, out
+    # toggle (lit) pads: light on = press, light off = press
+    fx.handle_midi(c, "note_on", note=fx.LIT_NOTES[6], velocity=100)   # LOOP 4 on
+    b.tick(time.perf_counter() + 0.06)
+    assert b.loop_latched == "LOOP 4" and note("LOOP4")[-1][3] == 127, out
+    fx.handle_midi(c, "note_off", note=fx.LIT_NOTES[6])                 # off
+    b.tick(time.perf_counter() + 0.06)
+    assert b.loop_latched is None and note("LOOP4")[-1][3] == 0, out
     out.clear()
     c.pad(3, True, "lpd8"); c.pad(7, True, "virtual")   # PANIC
     b.tick(time.perf_counter() + 0.2)
@@ -502,7 +504,7 @@ def test_lpd8_lights():
     fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[3], velocity=100)
     time.sleep(fx.LIT_PANIC + 0.05)
     fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[7], velocity=100)
-    assert len(e.held) == 2 and not e.panic_at, e.held
+    assert "SNARE ROLL" in e.held and not e.panic_at, e.held   # pad 8 = LOOP 8: a press
     fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[3])
     fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[7])
     fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[3], velocity=100)

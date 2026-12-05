@@ -37,7 +37,6 @@ LOOPS = {"LOOP 1": 1, "LOOP 2": 2, "LOOP 4": 4, "LOOP 8": 8}
 ACTIONS = ["ECHO", "REVERB", "ROLL", "SNARE ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8",
            "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
 STEM_WAIT = 0.06             # s: a stem pad going dark waits this long (mode-switch burst)
-TAP_TIME = 0.25         # LOOP pads: shorter than this = tap (loop stays on)
 GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
 SNARE_RATES = [1/2, 1/4, 1/8, 1/16, 1/32]   # SNARE ROLL speed, picked by the pad's own knob
 # Knobs: stem levels. Top row K1-K4 = deck 1 (left), bottom row K5-K8 =
@@ -81,8 +80,7 @@ PAD_HELP = {
                   "The knob with the same number sets the speed.",
 }
 for _n, _b in LOOPS.items():
-    PAD_HELP[_n] = (f"{_b}-beat loop. Tap: it stays on (tap again to stop). "
-                    "Hold: loops only while held.")
+    PAD_HELP[_n] = f"{_b}-beat loop. Press: on. Press again: off."
 KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level"]
              for n in KNOB_NAMES}
 for _n in STEM_PADS:
@@ -263,7 +261,9 @@ class Brain:
         self.heard_at = 0.0              # last time Serato said anything
         self.untrusted = False           # ... too often: don't follow it
         self.loop_latched = None         # LOOP pad tapped: that loop stays on
-        self.loop_press = {}             # LOOP pad name -> (press counter, time, was latched)
+        self.loop_press = {}             # LOOP pad name -> press counter seen
+        self.loop_at = 0.0               # when the loop was switched on
+        self.loop_seen = controls.counter   # presses before this don't count
         self.stem_back = []              # (pad, time): stem pads gone dark, waiting
         self.snare_step = None           # SNARE ROLL: last grid step it played
 
@@ -343,31 +343,29 @@ class Brain:
         return {(self.deck, key) for key in on}, ccs
 
     def _loops(self, held, stamps, now):
-        """LOOP pads: a tap keeps the loop on (tap again to stop it), a hold
-        loops only while held."""
-        for name in LOOPS:
-            cnt = held.get(name)
-            press = self.loop_press.get(name)
-            if cnt is not None and (press is None or press[0] != cnt):
-                t0 = stamps.get(name, now)
-                was = self.loop_latched == name
-                if was:
-                    self.loop_latched = None         # tapped while on: off
-                self.loop_press[name] = (cnt, t0, was)
-            elif cnt is None and press is not None:
-                del self.loop_press[name]
-                dur = stamps.get(name, now) - press[1]
-                if not press[2] and dur < TAP_TIME:
-                    self.loop_latched = name         # a tap: stays on
+        """LOOP pads: one press turns the loop on, the next press turns it
+        off (pressing another LOOP pad switches to that loop)."""
+        with self.c.lock:
+            presses = {n: self.c.presses.get(n) for n in LOOPS}
+        for name in sorted(LOOPS, key=lambda n: presses[n] or 0):
+            cnt = presses[name]
+            if cnt is not None and self.loop_press.get(name) != cnt:
+                first = name not in self.loop_press
+                self.loop_press[name] = cnt          # a new press
+                if first and cnt <= self.loop_seen:
+                    continue                         # pressed before fxbox started watching
+                if self.loop_latched == name:
+                    self.loop_latched = None
+                else:
+                    self.loop_latched = name
+                    self.loop_at = stamps.get(name, now)
 
     def _loop_now(self, held, stamps, now):
-        """The loop Serato should be playing: the newest held LOOP pad, else
-        the tapped one."""
-        live = [(press[0], name) for name, press in self.loop_press.items()
-                if not press[2] and now - press[1] >= GRACE and name in held]
-        if live:
-            return max(live)[1]
-        return self.loop_latched
+        """The loop Serato should be playing (after GRACE, so PANIC on pads
+        4 + 8 never starts LOOP 8)."""
+        if self.loop_latched and now - self.loop_at >= GRACE:
+            return self.loop_latched
+        return None
 
     def _snare(self, now):
         """SNARE ROLL: Sampler slot 1 on the beat grid while held."""
@@ -415,7 +413,6 @@ class Brain:
                 self.panic_seen = self.c.panic_at
                 self.latched.clear()
                 self.loop_latched = None
-                self.loop_press.clear()
             k = self.c.knobs
             # the effect pads work on the deck you last touched (a stem knob
             # or stem pad), deck 1 to start with

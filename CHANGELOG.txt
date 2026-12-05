@@ -3,6 +3,13 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.10  (4 Dec 2026)  -  Loop pads: press on, press off
+--------------------------------------------------------------
+  - LOOP pads: one press turns the loop on, the next press turns it off,
+    however long you hold, with any pad style. Pressing a different LOOP
+    pad switches to that loop.
+
+
 VERSION 4.9  (4 Dec 2026)  -  Decks turn with the LPD8
 ----------------------------------------------------
   - Pads at top: the Decks card turns too. Deck 1 is the left column and

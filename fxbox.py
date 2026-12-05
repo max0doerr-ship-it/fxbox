@@ -171,6 +171,7 @@ class Controls:
         self.stamps = {}            # effect name -> exact time it was last pressed / let go
         self.lock = threading.Lock()
         self.lit_on = {}            # lit pad -> when it was last switched on
+        self.presses = {}           # effect name -> counter of its latest press
 
     def set_page(self, p):
         if 0 <= p < len(PAGE_ORDER):
@@ -200,6 +201,7 @@ class Controls:
                     return
                 self.counter += 1
                 self.held[name] = self.counter
+                self.presses[name] = self.counter     # kept after letting go
                 self.stamps[name] = time.perf_counter()
                 if name == "TAP":
                     self.events.append(("tap", time.monotonic()))
@@ -1410,7 +1412,15 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
     # while its pad is lit. CC: the stem follows the pad, so the light matches.
     elif kind in ("note_on", "note_off") and note in LIT_NOTES:
         lit = kind == "note_on" and velocity > 0
-        controls.pad(place(LIT_NOTES.index(note)), lit, source=source + " lit")
+        i = place(LIT_NOTES.index(note))
+        if controls.pad_names[i].startswith("LOOP "):
+            # LOOP pads switch on one press, off the next: every lit-pad
+            # hit (light on or off) counts as one press
+            src = source + (" lit" if lit else " pulse")   # light off can't make PANIC
+            controls.pad(i, True, source=src)
+            controls.pad(i, False, source=src)
+        else:
+            controls.pad(i, lit, source=source + " lit")
     elif kind == "control_change" and control in LIT_CCS:
         controls.push(f"stem{place(LIT_CCS.index(control))}={int(value > 0)}")
     elif kind == "control_change":
