@@ -91,6 +91,13 @@
   .fxtag.here { color: #1a1200; background: var(--amber); border: 1px solid var(--amber); }
   .fxon { font-size: 12px; color: var(--red); font-weight: 700; min-height: 18px; }
   .stems { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  /* pads at top: deck 1 is the left column, deck 2 the right, stems top to bottom */
+  #decks.vert { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 520px; margin: 0 auto; }
+  #decks.vert .deck { grid-template-columns: minmax(0, 1fr); grid-template-rows: 64px auto; align-content: start; gap: 10px; padding: 2px 0; }
+  #decks.vert .dhead { align-content: flex-start; }
+  #decks.vert .deck + .deck { border-top: 0; border-left: 1px solid var(--edge); padding-left: 14px; }
+  #decks.vert .dhead { flex-direction: row; align-items: center; flex-wrap: wrap; }
+  #decks.vert .stems { grid-template-columns: minmax(0, 1fr); }
   .stem { --c: var(--vocals); position: relative; border-radius: 12px; padding: 10px 12px 11px; background: var(--card2);
     border: 1px solid var(--edge); overflow: hidden; transition: border-color .1s, background .1s; }
   .stem::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--c); }
@@ -508,6 +515,7 @@ function setVertical(v) {
   VERT = !!v;
   $("lpd").classList.toggle("vert", VERT);
   $("vert").classList.toggle("sel", VERT);
+  $("decks").classList.toggle("vert", VERT);
   const padOrder = VERT ? [0,4,1,5,2,6,3,7] : [4,5,6,7,0,1,2,3];
   const knobOrder = VERT ? [4,0,5,1,6,2,7,3] : [0,1,2,3,4,5,6,7];
   padOrder.forEach((i, k) => { if (tPadEls[i]) tPadEls[i].style.order = k; });
