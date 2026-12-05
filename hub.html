@@ -429,7 +429,7 @@
           <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
             <div class="a"></div></div>
           <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
-            <div class="a"><label class="btn sm" title="Turn on only after flashing the lpd8-led-midi firmware patch: fxbox then colours each stem pad itself (per deck, new songs reset just that deck)."><input type="checkbox" id="ledPads" style="margin-right:6px">Patched LPD8</label><button class="btn sm" id="lights">Set up</button></div></div>
+            <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
@@ -629,7 +629,6 @@ function render() {
       "PROGRAM + pad 1 = effects · PROGRAM + pad 2 = stems (NOTE or CC, either works)" :
       s.settings.lights_done ? "press Set up again: program 1 is now effects, program 2 stems" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
-    $("ledPads").checked = !!s.settings.led_pads;
 
     const mapped = s.settings.serato_mapped === 2;
     check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
@@ -675,7 +674,6 @@ async function act(path, body = {}) {
 
 $("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
 $("installCable").onclick = () => act("/api/install_cable");
-$("ledPads").onchange = e => act("/api/settings", {led_pads: e.target.checked});
 $("lights").onclick = () => act("/api/lpd8_lights");
 
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };

@@ -8,19 +8,7 @@ VERSION 4.14  (5 Dec 2026)  -  New songs keep your stems
   - New song on a deck: the stems you had out stay out on the new song,
     so the LPD8's lit pads are always right. No PROGRAM presses. Tap a
     pad to bring its stem back.
-
-
-VERSION 4.13  (5 Dec 2026)  -  Patched LPD8: fxbox does the lights
--------------------------------------------------------------------
-  - New "Patched LPD8" switch (Setup > Pad lights). Turn it on only after
-    flashing the lpd8-led-midi firmware patch onto the LPD8
-    (github.com/MichaelStani/lpd8-led-midi, firmware V0249). Then fxbox
-    colours every stem pad itself: stem colour while it plays, the "out"
-    colour while it's out. A new song resets just that deck, and the
-    lights always match. No PROGRAM presses needed.
-  - With it on, program 2's pads are normal (not toggle) pads: each hit
-    takes a stem out or brings it back.
-  - Removed the Light test button (it showed the stock LPD8 can't).
+  - Removed the Light test button and the firmware-patch idea.
 
 
 VERSION 4.12  (5 Dec 2026)  -  Colours fix

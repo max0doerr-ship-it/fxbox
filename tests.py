@@ -497,30 +497,6 @@ def test_fast_playing():
     assert lays[-1] == "stems", lays[-3:]
 
 
-def test_patched_lpd8():
-    """With the firmware patch, program 2 pads are momentary: each hit flips
-    a stem, letting go does nothing, and fxbox sends the pad colours."""
-    import lpd8
-    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
-    b = se.Brain(c, [].append, se.Clock(), layout="stems")
-    fx.LED_PADS = True
-    try:
-        for v in (127, 0):
-            fx.handle_midi(c, "control_change", control=fx.LIT_CCS[2], value=v)
-        b.tick()
-        assert set(b.state) == {(1, "STEM BASS")}, b.state
-        fx.handle_midi(c, "note_on", note=fx.LIT_NOTES[2], velocity=100)
-        fx.handle_midi(c, "note_off", note=fx.LIT_NOTES[2])
-        b.tick()
-        assert not b.state, b.state
-    finally:
-        fx.LED_PADS = False
-    assert lpd8.fxbox_programs(patched=True)[1][10] == 0       # program 2 momentary
-    ms = lpd8.led_messages(2, (255, 0, 100))
-    assert [(m.control, m.value) for m in ms] == [(26, 127), (27, 0), (28, 50)]
-    assert lpd8.led_messages(0, (0, 0, 0), pressed=True)[0].control == 64
-
-
 def test_vertical_mode():
     """LPD8 turned with the pads at the top: pads 1-4 (left column) are
     deck 1's stems, K5-K8 (left) are deck 1's knobs."""

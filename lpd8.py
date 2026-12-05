@@ -100,16 +100,15 @@ def clean_colours(colours):
     return out
 
 
-def fxbox_programs(colours=None, vertical=False, patched=False):
+def fxbox_programs(colours=None, vertical=False):
     c = {k: [unhex(h) for h in v] for k, v in clean_colours(colours).items()}
     if vertical:      # pads at top: physical pad i does job (i + 4) % 8
         c = {k: [v[(i + 4) % 8] for i in range(8)] for k, v in c.items()}
     return [program_sysex(1, P1_NOTES, P1_CCS, P1_PROGS, c["fx_rest"], c["fx_hit"], toggle=False),
-            program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"],
-                          toggle=not patched)]   # patched: fxbox does the lights
+            program_sysex(2, P2_NOTES, P2_CCS, P2_PROGS, c["stem_rest"], c["stem_out"], toggle=True)]
 
 
-def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False, patched=False):
+def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False):
     """Send fxbox's two programs to the LPD8. Returns (ok, plain message)."""
     try:
         import mido
@@ -125,7 +124,7 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False
     for name in names:
         try:
             with mido.open_output(name) as out:
-                for data in fxbox_programs(colours, vertical, patched):
+                for data in fxbox_programs(colours, vertical):
                     if data[6] not in only:
                         continue
                     out.send(mido.Message("sysex", data=data))
@@ -140,15 +139,3 @@ def write_programs(name_filter="LPD8", colours=None, only=(1, 2), vertical=False
     return True, ("LPD8 set up. To see new colours, press PROGRAM + pad 1 (effects) "
                   "or PROGRAM + pad 2 (stems) on the LPD8: it only reloads a program "
                   "when you pick it.")
-
-
-# With the lpd8-led-midi firmware patch (github.com/MichaelStani/lpd8-led-midi,
-# firmware V0249) the LPD8 takes pad colours from the computer: CC 20 + 3p + c
-# sets pad p's resting colour, CC 64 + 3p + c its pressed colour (c = R, G, B,
-# values 0-127), on any channel. Pad p counts from the active program's first
-# note. Colours reset when the program is switched.
-def led_messages(pad, rgb, pressed=False, channel=9):
-    import mido
-    base = (64 if pressed else 20) + 3 * pad
-    return [mido.Message("control_change", channel=channel, control=base + k,
-                         value=max(0, min(127, int(v) // 2))) for k, v in enumerate(rgb)]

@@ -1385,9 +1385,6 @@ def pad_mode(kind, note=None, control=None, program=None):
 # knobs sit below (K5-K8 left, K1-K4 right), so the rows swap jobs: the left
 # column does what the top row did, and deck 1 stays on the left.
 VERTICAL = False
-# LPD8 with the lpd8-led-midi firmware patch: fxbox colours the pads itself,
-# so program 2 pads are momentary and each hit flips a stem.
-LED_PADS = False
 
 
 def place(i):
@@ -1410,17 +1407,9 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
     # program 2: the stem follows the pad's light (lit = stem out)
     elif kind in ("note_on", "note_off") and note in LIT_NOTES:
         lit = kind == "note_on" and velocity > 0
-        if LED_PADS:                        # patched LPD8: momentary pads, a hit flips
-            if lit:
-                controls.push(f"flip{place(LIT_NOTES.index(note))}")
-        else:
-            controls.push(f"stem{place(LIT_NOTES.index(note))}={int(lit)}")
+        controls.push(f"stem{place(LIT_NOTES.index(note))}={int(lit)}")
     elif kind == "control_change" and control in LIT_CCS:
-        if LED_PADS:
-            if value > 0:
-                controls.push(f"flip{place(LIT_CCS.index(control))}")
-        else:
-            controls.push(f"stem{place(LIT_CCS.index(control))}={int(value > 0)}")
+        controls.push(f"stem{place(LIT_CCS.index(control))}={int(value > 0)}")
     elif kind == "control_change":
         if control in KNOBS:
             controls.knob(place(KNOBS.index(control)), value / 127)
