@@ -803,7 +803,7 @@ def make_handler(hub, shutdown):
     def cheat_config():
         lay = hub.layout()
         return json.dumps({
-            "version": VERSION, "engine": lay["engine"], "pads": lay["pads"],
+            "version": VERSION, "engine": lay["engine"], "pads": hub.fx_pads(),   # always program 1
             "knobs": lay["knobs"], "padHelp": lay.get("padHelp"),
             "knobHelp": lay.get("knobHelp"), "panic": fx.PANIC_TEXT,
             "padNotes": fx.PADS, "knobCCs": fx.KNOBS}).encode()

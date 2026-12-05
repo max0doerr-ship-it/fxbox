@@ -350,8 +350,8 @@
     <div class="czhead">
       <h3>Customize</h3>
       <div class="mode" id="czTabs" style="margin-left:auto">
-        <button data-v="fx" class="sel"><b>Effect pads</b><small>NOTE · program 1</small></button>
-        <button data-v="stems"><b>Stem pads</b><small>CC · program 2</small></button>
+        <button data-v="fx" class="sel"><b>Effect pads</b><small>PROGRAM + pad 1</small></button>
+        <button data-v="stems"><b>Stem pads</b><small>PROGRAM + pad 2</small></button>
       </div>
     </div>
     <div class="czgrid" id="czGrid"></div>
@@ -374,10 +374,10 @@
     </div>
     <div class="state"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
     <div class="spacer"></div>
-    <div class="mode" id="layout" title="Same as the LPD8's own NOTE / CC buttons">
+    <div class="mode" id="layout" title="Follows the LPD8: PROGRAM + pad 1 = effects, PROGRAM + pad 2 = stems. Click to switch the screen.">
       <span class="ind" id="modeInd"></span>
-      <button data-v="fx"><b>Effects</b><small>NOTE</small></button>
-      <button data-v="stems"><b>Stems</b><small>CC</small></button>
+      <button data-v="fx"><b>Effects</b><small>PROGRAM 1</small></button>
+      <button data-v="stems"><b>Stems</b><small>PROGRAM 2</small></button>
     </div>
     <button class="btn ghost cheat" id="czOpen">Customize</button>
     <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
@@ -398,7 +398,7 @@
           <button class="btn sm vertbtn" id="vert" title="Turned a quarter turn clockwise: pads at the top, deck 1 on the left">Pads at top</button></h2>
         <div class="lpd" id="lpd">
           <div><div class="tpads" id="tpads"></div>
-            <button class="panicbtn" id="tpanic">PANIC · PADS 4 + 8 TOGETHER</button></div>
+            <button class="panicbtn" id="tpanic">PANIC · stop everything</button></div>
           <div class="tknobs" id="tknobs"></div>
         </div>
       </section>
@@ -690,7 +690,7 @@ $("cheat").onclick = () => window.open("/cheatsheet", "fxboxcheat", "width=1060,
 
 // ---- LPD8: live view and test pad in one -----------------------------------
 // Sends through the same POST /midi as the /pad page, so the hub handles it
-// exactly like the real LPD8 (NOTE: notes 36-43, CC: CC 12-19).
+// exactly like the real LPD8 (program 1: notes 36-43, program 2: CC 20-27).
 const CFG = /*CONFIG*/null || {
   engine: "",
   pages: [["FX", ["ECHO","REVERB","ROLL","BASS KILL","ECHO OUT","BUILD","BACKSPIN","VINYL STOP"]]],
@@ -815,7 +815,7 @@ function czRender() {
 }
 function czHelp(action) {
   $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
-    ? "Pick what each pad does in effects mode (NOTE). <b>SNARE ROLL</b>'s speed is the knob with the same number. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
+    ? "Pick what each effect pad does (LPD8 program 1). <b>SNARE ROLL</b>'s speed is the knob with the same number. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
     : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
 }
 $("czOpen").onclick = czOpen;

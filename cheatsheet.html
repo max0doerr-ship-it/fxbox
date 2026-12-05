@@ -59,11 +59,11 @@
 <div class="bar"><button id="print">Print</button><button class="alt" id="close">Close</button></div>
 <div class="sheet">
   <h1>FX<span>BOX</span> &nbsp;cheat sheet</h1>
-  <div class="sub" id="sub">Akai LPD8 MK2, program 1, pads in NOTE mode. One fixed layout, so you can play it without looking.</div>
+  <div class="sub" id="sub">Akai LPD8 MK2, program 1 (PROGRAM + pad 1). One fixed layout, so you can play it without looking.</div>
 
   <div class="unit">
     <div><h2>KNOBS (K1–K8, as printed on the LPD8)</h2><div class="grid" id="knobs"></div></div>
-    <div><h2>PADS (numbers as printed on the LPD8 · hold them, let go to stop)</h2><div class="grid" id="pads"></div></div>
+    <div><h2>PADS (numbers as printed on the LPD8)</h2><div class="grid" id="pads"></div></div>
   </div>
 
   <div class="row">
@@ -136,12 +136,12 @@ const panicPads = [3, 7];
 document.getElementById("panicTxt").textContent = CFG.panic;
 if (CFG.engine === "serato") {
   document.querySelector("#panicTxt").parentElement.lastChild.textContent =
-    " (the right-hand column). Everything fxbox switched on in Serato goes off at once: FX, rolls, reverse and stems.";
+    " (the right-hand column). Everything fxbox switched on in Serato goes off at once: FX, rolls, loops, the snare roll, and stems come back.";
   document.getElementById("panicMore").textContent = "Let go of the pads before playing them again.";
-  document.getElementById("sub").textContent = "Akai LPD8 MK2, program 1, pads in NOTE mode. The LPD8 drives Serato's own effects through fxbox. One fixed layout.";
+  document.getElementById("sub").textContent = "Akai LPD8 MK2, program 1 (PROGRAM + pad 1). The LPD8 drives Serato's own effects through fxbox.";
   document.getElementById("nolink").innerHTML = "<b>No Link?</b> Press TAP on the beat in the hub, or type the BPM.";
   document.getElementById("good").innerHTML =
-    "<li>LPD8 buttons: <b>NOTE</b> = these effect pads, <b>CC</b> = stems (top row deck 1, bottom deck 2, vocals · melody · bass · drums; hit = out, hit again = back).</li>" +
+    "<li>LPD8: <b>PROGRAM + pad 1</b> = these effect pads, <b>PROGRAM + pad 2</b> = stems (top row deck 1, bottom deck 2, vocals · melody · bass · drums; hit = out and the pad goes red, hit again = back). NOTE or CC doesn't matter.</li>" +
     "<li>Knobs = stem levels: top row deck 1, bottom row deck 2. The effect pads work on the deck you last touched.</li>" +
     "<li>BUILD and ECHO OUT follow Serato's beat when Link is on, else your TAP / typed BPM.</li>" +
     "<li>Two pads can share an effect: letting go of one doesn't switch off the other.</li>" +

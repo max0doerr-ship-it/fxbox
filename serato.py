@@ -29,7 +29,7 @@ import fxbox as fx
 # The one fixed layout
 # ---------------------------------------------------------------------------
 
-# Effect pads 1-8 (NOTE). The hub's Customize panel can change them.
+# Effect pads 1-8 (LPD8 program 1). The hub's Customize panel can change them.
 PADS = ["ECHO", "REVERB", "ROLL", "SNARE ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8"]
 CLASSIC_PADS = ["ECHO", "REVERB", "ROLL", "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
 LOOPS = {"LOOP 1": 1, "LOOP 2": 2, "LOOP 4": 4, "LOOP 8": 8}
@@ -49,7 +49,7 @@ BUILD_LEN = 32          # BUILD: 8 bars, the usual house build
 
 STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"]
 
-# The stem pads (the LPD8's CC button, or program 2): top row = deck 1
+# The stem pads (LPD8 program 2): top row = deck 1
 # (left), bottom row = deck 2 (right), vocals / melody / bass / drums left to
 # right. Each hit takes that stem out, the next hit brings it back.
 STEM_PADS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS",
