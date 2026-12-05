@@ -3,11 +3,20 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
-VERSION 4.10  (4 Dec 2026)  -  Loop pads: press on, press off
---------------------------------------------------------------
+VERSION 4.10  (4 Dec 2026)  -  Two programs, loops press on / off, fast pads
+--------------------------------------------------------------------------
+  - Two separate LPD8 programs, NOTE or CC doesn't matter:
+      PROGRAM + pad 1 = effects (hold pads)
+      PROGRAM + pad 2 = stems (toggle pads, red while a stem is out)
+    The screen follows on your first pad hit. Press Set up once after
+    updating. The pad style menu from 4.9 is gone.
   - LOOP pads: one press turns the loop on, the next press turns it off,
-    however long you hold, with any pad style. Pressing a different LOOP
-    pad switches to that loop.
+    however long you hold. Pressing a different LOOP pad switches loops.
+  - Fixed: hitting pads fast could flip the screen (and the pads) to
+    stems. Releases on program 1 never switch anything now.
+  - Program 2 stem pads work even while the screen shows effects.
+  - Slimmer: removed the unused Serato stem-light following code and the
+    MIDI message list fxbox kept for the old activity box.
 
 
 VERSION 4.9  (4 Dec 2026)  -  Decks turn with the LPD8

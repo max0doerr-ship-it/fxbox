@@ -123,7 +123,7 @@ LIMIT = 0.98             # the safety limiter only acts above this level
 
 # PANIC: press these two pads together (pads 4 and 8, the right-hand column)
 # to stop every effect at once. Indexes are 0-based.
-LIT_PANIC = 0.3              # s: lit pads 4 and 8 hit this close together = PANIC
+LIT_PANIC = 0.08             # s: lit pads 4 and 8 hit this close together = PANIC
 PANIC_COMBO = (3, 7)
 PANIC_TEXT = "Pads 4 + 8 together"
 
@@ -1376,11 +1376,14 @@ class BeatDetector:
 # --------------------------------------------------------------------------
 
 def pad_mode(kind, note=None, control=None, program=None):
-    """Which of the LPD8's pad buttons is lit, from what a pad sent:
-    "note" or "cc". None otherwise (PROG CHNG pads do nothing)."""
-    if kind in ("note_on", "note_off") and (note in PADS or note in LIT_NOTES):
+    """Which LPD8 program a pad hit came from: "note" = program 1 (effects),
+    "cc" = program 2 (stems). None otherwise (knobs, PROG CHNG pads).
+    (The names are kept from when NOTE / CC picked the layout.)"""
+    if (kind in ("note_on", "note_off") and note in PADS) or \
+            (kind == "control_change" and control in PAD_CCS):
         return "note"
-    if kind == "control_change" and (control in PAD_CCS or control in LIT_CCS):
+    if (kind in ("note_on", "note_off") and note in LIT_NOTES) or \
+            (kind == "control_change" and control in LIT_CCS):
         return "cc"
     return None
 
@@ -1401,26 +1404,18 @@ def handle_midi(controls, kind, note=None, velocity=0, control=None, value=0,
                 source="lpd8", program=None):
     """The one place LPD8 messages are turned into effects. The real LPD8 and
     the on-screen pad both come through here with the same notes and CCs."""
+    # 4.10: two separate LPD8 programs, NOTE / CC don't matter.
+    # Program 1 (hold pads) = effects, program 2 (toggle pads, lit) = stems.
     if kind in ("note_on", "note_off") and note in PADS:
         on = kind == "note_on" and velocity > 0
         controls.pad(place(PADS.index(note)), on, source=source)
-    # PROG CHNG pads do nothing (Max: NOTE = effects, CC = stems)
     elif kind == "control_change" and control in PAD_CCS:
-        if value > 0:                       # CC pads: a hit flips a stem
-            controls.push(f"flip{place(PAD_CCS.index(control))}")
-    # LPD8 program 2 (toggle pads, lit while on). NOTE: an effect stays on
-    # while its pad is lit. CC: the stem follows the pad, so the light matches.
+        controls.pad(place(PAD_CCS.index(control)), value > 0, source=source + " cc")
+    # PROG CHNG pads do nothing
+    # program 2: the stem follows the pad's light (lit = stem out)
     elif kind in ("note_on", "note_off") and note in LIT_NOTES:
         lit = kind == "note_on" and velocity > 0
-        i = place(LIT_NOTES.index(note))
-        if controls.pad_names[i].startswith("LOOP "):
-            # LOOP pads switch on one press, off the next: every lit-pad
-            # hit (light on or off) counts as one press
-            src = source + (" lit" if lit else " pulse")   # light off can't make PANIC
-            controls.pad(i, True, source=src)
-            controls.pad(i, False, source=src)
-        else:
-            controls.pad(i, lit, source=source + " lit")
+        controls.push(f"stem{place(LIT_NOTES.index(note))}={int(lit)}")
     elif kind == "control_change" and control in LIT_CCS:
         controls.push(f"stem{place(LIT_CCS.index(control))}={int(value > 0)}")
     elif kind == "control_change":

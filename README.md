@@ -49,7 +49,7 @@ What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 s
 
 FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off.
 
-**Following the GRV6:** Serato lights a mapped button by sending a message back to the **fxbox** port. With **Setup > MIDI > Enable output lighting** ticked, fxbox hears when a stem is switched in Serato or on the GRV6 and keeps in step. It learns which way round the light works the first two times you switch a stem from the LPD8, then remembers it. This only works on fxbox's own "fxbox" port (a loopMIDI port would echo fxbox's own messages back). The LPD8's own pad lights can't follow it. FX slots are not followed: if you switch one by hand while fxbox holds it, press it once more by hand.
+**New songs:** Serato lights a deck's four stem buttons at once on fxbox's port when a track loads (with **Setup > MIDI > Enable output lighting** ticked). fxbox uses that to reset the deck's stems. It doesn't follow single stem changes made on the GRV6.
 
 ## The layout
 
@@ -58,7 +58,7 @@ The LPD8's own **NOTE / CC** buttons pick what the pads do (PROG CHNG does nothi
 - **NOTE: effects** (below).
 - **CC: stems.** Top row = deck 1 (left), bottom row = deck 2 (right), vocals, melody, bass, drums from left to right. Hit a pad to take that stem out, hit it again to bring it back.
 
-**Pad lights:** press **Set up** next to Pad lights in the hub once. fxbox writes one program into LPD8 slots 1 and 2, so there's no PROGRAM switching: **NOTE = effects, CC = stems**. The screen follows on your first pad hit after pressing NOTE or CC. **Toggle pads** (default): tap on, tap off, and pads stay lit (red while a stem is out or an effect is on). **Hold pads**: effects play while held, but pads only light while pressed. In toggle mode PANIC is pads 4 and 8 hit together.
+**Pad lights:** press **Set up** next to Pad lights in the hub once. fxbox writes two programs to the LPD8: **PROGRAM + pad 1 = effects** (hold pads) and **PROGRAM + pad 2 = stems** (toggle pads, red while a stem is out). NOTE or CC doesn't matter. The screen follows on your first pad hit. When a new song loads on a deck, fxbox resets that deck's stems and re-sends program 2 so its lit pads go dark.
 
 Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode. The effect pads work on the deck you last touched (a stem knob or stem pad), deck 1 to start with.
 

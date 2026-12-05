@@ -225,11 +225,12 @@ def test_loop_pads():
     c.pad(5, False, "lpd8"); b.tick()
     assert not b.state
     out.clear()
-    # toggle (lit) pads: light on = press, light off = press
-    fx.handle_midi(c, "note_on", note=fx.LIT_NOTES[6], velocity=100)   # LOOP 4 on
+    # CC on program 1 works the same
+    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[6], value=127)   # LOOP 4 on
+    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[6], value=0)
     b.tick(time.perf_counter() + 0.06)
     assert b.loop_latched == "LOOP 4" and note("LOOP4")[-1][3] == 127, out
-    fx.handle_midi(c, "note_off", note=fx.LIT_NOTES[6])                 # off
+    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[6], value=127)   # off
     b.tick(time.perf_counter() + 0.06)
     assert b.loop_latched is None and note("LOOP4")[-1][3] == 0, out
     out.clear()
@@ -309,16 +310,19 @@ def test_serato_panic_and_deck():
 
 
 def test_serato_stems_layouts():
-    """CC: top row = deck 1 stems, bottom row = deck 2, a hit flips
-    one off and on, CC the same. NOTE: back to the FX pads."""
+    """Program 2 (toggle pads): top row = deck 1 stems, bottom row = deck 2.
+    A pad lit = that stem out, NOTE or CC. Program 1 = the FX pads."""
     c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     out = []
     b = se.Brain(c, out.append, se.Clock(), layout="stems")
     assert fx.pad_mode("program_change", program=6) is None       # PROG CHNG does nothing
-    assert fx.pad_mode("control_change", control=fx.PAD_CCS[0]) == "cc"
+    assert fx.pad_mode("control_change", control=fx.LIT_CCS[0]) == "cc"
     assert fx.pad_mode("note_on", note=36) == "note"
     assert fx.pad_mode("control_change", control=70) is None     # a knob
-    hit = lambda i: fx.handle_midi(c, "control_change", control=fx.PAD_CCS[i], value=127)
+    lit = {}
+    def hit(i):                                    # the LPD8 toggles the pad's light
+        lit[i] = not lit.get(i)
+        fx.handle_midi(c, "control_change", control=fx.LIT_CCS[i], value=127 if lit[i] else 0)
     fx.handle_midi(c, "program_change", program=fx.PAD_PROGS[6])   # PROG CHNG: nothing
     b.tick()
     assert not b.state and not out
@@ -332,66 +336,23 @@ def test_serato_stems_layouts():
     b.tick()
     assert set(b.state) == {(0, "STEM BASS"), (1, "STEM VOCALS")}, b.state
     hit(6)                                         # L BASS again: back on
-    b.tick()
+    time.sleep(se.STEM_WAIT + 0.02); b.tick()
     assert set(b.state) == {(1, "STEM VOCALS")}, b.state
-    b.layout = "fx"                                # NOTE button: FX pads,
+    b.layout = "fx"                                # program 1: FX pads,
     c.pad_names = list(se.PADS)                    # the stem stays off
     c.pad(0, True, "lpd8")
     b.tick()
     assert set(b.state) == {(1, "STEM VOCALS"), (0, "FX1")}, b.state
     c.pad(0, False, "lpd8")
-    b.layout = "stems"                             # CC button: a hit flips too
-    c.pad_names = list(se.STEM_PADS)
-    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=127)
-    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=0)
-    b.tick()
-    assert (0, "STEM VOCALS") in b.state           # stays out after letting go
-    fx.handle_midi(c, "control_change", control=fx.PAD_CCS[4], value=127)
-    b.tick()
-    assert (0, "STEM VOCALS") not in b.state
-    c.panic()                                      # PANIC: every stem back
-    b.tick()
-    assert not b.state, b.state
-
-
-def test_follows_serato_stems():
-    """Serato lights the stem buttons back on fxbox's port. fxbox learns which
-    way round from two of its own presses, then follows changes made in
-    Serato or on the GRV6 without sending anything."""
-    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
-    out = []
-    b = se.Brain(c, out.append, se.Clock(), layout="stems")
-    learned = []
-    b.on_learn = learned.append
+    hit(0)                                         # a program 2 pad on the FX screen still works
+    time.sleep(se.STEM_WAIT + 0.02); b.tick()
+    assert (1, "STEM VOCALS") not in b.state, b.state
+    # releases are Note On velocity 0, so Serato's Note On mappings see them
+    assert se.message_for(0, "ROLL2", False) == [("note_on", 13, 12, 0)]
     assert se.heard_from_serato(bytes([0x9D, 32, 127])) == (0, "STEM BASS", True)
     assert se.heard_from_serato(bytes([0x8E, 30, 0])) == (1, "STEM VOCALS", False)
     assert se.heard_from_serato(bytes([0x9D, 0, 127])) is None      # an FX button
     assert se.heard_from_serato(bytes([0x93, 32, 127])) is None     # another channel
-    # before learning, Serato's lights change nothing
-    assert not b.heard(0, "STEM DRUMS", True) and not b.state
-    assert b.following() == "learning"
-    hit = lambda i: fx.handle_midi(c, "control_change", control=fx.PAD_CCS[i], value=127)
-    hit(6); b.tick()                               # L BASS out ...
-    b.heard(0, "STEM BASS", False)                 # ... Serato's light goes off
-    hit(6); b.tick()                               # back in ...
-    b.heard(0, "STEM BASS", True)                  # ... light on: lit = playing
-    assert learned == [False] and b.following() == "yes", learned
-    out.clear()
-    assert b.heard(1, "STEM DRUMS", False)         # GRV6: deck 2 drums out
-    assert (1, "STEM DRUMS") in b.state and not out
-    assert b.stems()[1]["DRUMS"] and not b.stems()[0]["DRUMS"]
-    b.tick()
-    assert not out, out                            # nothing echoed back
-    hit(3); b.tick()                               # the pad brings them back
-    assert out == [("note_on", 14, 33, 127), ("note_on", 14, 33, 0)], out
-    assert b.heard(0, "STEM VOCALS", False)        # GRV6: deck 1 vocals out
-    b.layout = "fx"                                # stays out on the effect pads
-    c.pad_names = list(se.PADS)
-    b.tick()
-    assert (0, "STEM VOCALS") in b.state
-    assert b.heard(0, "STEM VOCALS", True)         # GRV6: back in
-    out.clear(); b.tick()
-    assert (0, "STEM VOCALS") not in b.state and not out
 
 
 def test_serato_preset():
@@ -416,20 +377,6 @@ def test_serato_preset():
     assert se.message_for(0, "ROLL2", False) == [("note_on", 13, 12, 0)]
 
 
-def test_stops_following_bad_lights():
-    """If Serato's light doesn't track fxbox's own presses (e.g. it always
-    sends the same value), fxbox stops following it instead of flipping."""
-    c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
-    b = se.Brain(c, [].append, se.Clock(), layout="stems")
-    hit = lambda i: fx.handle_midi(c, "control_change", control=fx.PAD_CCS[i], value=127)
-    for _ in range(4):
-        hit(6); b.tick()
-        b.heard(0, "STEM BASS", True)              # always "lit", out or in
-    assert b.following() == "off", b.following()
-    assert not b.heard(1, "STEM DRUMS", False)     # ignored from now on
-    assert (1, "STEM DRUMS") not in b.state
-
-
 def test_serato_knobs_split():
     """K1-K4 = deck 1 stem levels, K5-K8 = deck 2, vocals/melody/bass/drums."""
     c, b, out = brain()
@@ -452,18 +399,16 @@ def test_lpd8_lights():
     assert factory[15:21] == [1, 127, 0, 0, 0, 0]      # "off" colour (red) comes first
     assert (lpd8.P2_NOTES, lpd8.P2_CCS, lpd8.P2_PROGS, lpd8.P1_CCS) == \
         (fx.LIT_NOTES, fx.LIT_CCS, fx.LIT_PROGS, fx.PAD_CCS)
-    two = lpd8.fxbox_programs(style="programs")     # the old pair: 1 hold, 2 toggle
+    two = lpd8.fxbox_programs()                     # 1 = hold effects, 2 = toggle stems
     assert (two[0][6], two[0][10], two[1][6], two[1][10]) == (1, 0, 2, 1)
-    for style, notes, tog in (("toggle", lpd8.P2_NOTES, 1), ("hold", lpd8.P1_NOTES, 0)):
-        progs = lpd8.fxbox_programs(style=style)        # the same program in slots 1 and 2
-        assert [d[6] for d in progs] == [1, 2] and progs[0][7:] == progs[1][7:]
-        assert progs[0][10] == tog and progs[0][11] == notes[0]
-        for data in progs + lpd8.fxbox_programs(style="programs"):
-            assert len(data) == 171 and all(0 <= b <= 127 for b in data)
+    for data in two:
+        assert len(data) == 171 and all(0 <= b <= 127 for b in data)
     c = fx.Controls(se.STEM_PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     b = se.Brain(c, [].append, se.Clock(), layout="stems")
-    # program 2: NOTE shows effects, CC shows stems (the display follows)
-    assert fx.pad_mode("note_on", note=lpd8.P2_NOTES[2]) == "note"
+    # program 1 = effects, program 2 = stems, NOTE or CC (the display follows)
+    assert fx.pad_mode("note_on", note=lpd8.P1_NOTES[2]) == "note"
+    assert fx.pad_mode("control_change", control=lpd8.P1_CCS[2]) == "note"
+    assert fx.pad_mode("note_on", note=lpd8.P2_NOTES[2]) == "cc"
     assert fx.pad_mode("control_change", control=lpd8.P2_CCS[2]) == "cc"
     fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[2], value=127)   # R BASS lit
     b.tick()
@@ -494,22 +439,45 @@ def test_lpd8_lights():
     assert b.track_loaded(0) and set(b.state) == {(1, "STEM BASS")}, b.state
     assert b.track_loaded(1) and not b.state and not b.latched
     assert not b.track_loaded(0)                   # nothing out: nothing to do
-    # NOTE on program 2: an effect stays on while its pad is lit
+    # NOTE on program 2: stems too (lit = out)
+    fx.handle_midi(c, "note_on", note=lpd8.P2_NOTES[1], velocity=100)    # R MELODY lit
+    b.tick()
+    assert set(b.state) == {(1, "STEM MELODY")}, b.state
+    # CC on program 1: effects, held like NOTE
     e = fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
-    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[0], velocity=100)
+    fx.handle_midi(e, "control_change", control=lpd8.P1_CCS[0], value=127)
     assert e.pad_names[0] in e.held, e.held
-    fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[0])
+    fx.handle_midi(e, "control_change", control=lpd8.P1_CCS[0], value=0)
     assert not e.held
-    # lit pads: 4 then 8 later = two effects; 4 and 8 hit together = PANIC
-    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[3], velocity=100)
-    time.sleep(fx.LIT_PANIC + 0.05)
-    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[7], velocity=100)
-    assert "SNARE ROLL" in e.held and not e.panic_at, e.held   # pad 8 = LOOP 8: a press
-    fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[3])
-    fx.handle_midi(e, "note_off", note=lpd8.P2_NOTES[7])
-    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[3], velocity=100)
-    fx.handle_midi(e, "note_on", note=lpd8.P2_NOTES[7], velocity=100)
-    assert e.panic_at and not e.held, e.held
+
+
+def test_fast_playing():
+    """Hitting pads fast never flips the screen or sets off PANIC, and
+    releases never switch anything: only a hit on the other program does."""
+    import collections, types
+    import hub
+    hub.fx, hub.se = fx, se
+    lays = []
+    c = fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+    b = se.Brain(c, [].append, se.Clock(), layout="fx")
+    m = hub.Midi.__new__(hub.Midi)
+    m.hub = types.SimpleNamespace(controls=c, brain=b, set_layout=lays.append)
+    m.log = collections.deque(maxlen=40)
+    for notes in (fx.PADS, fx.PAD_CCS):
+        for k in range(200):
+            n = notes[[0, 1, 2, 4, 5, 6, 7][k % 7]]
+            if notes is fx.PADS:
+                m.message("LPD8", "note_on", note=n, velocity=100)
+                m.message("LPD8", "note_off", note=n)
+            else:
+                m.message("LPD8", "control_change", control=n, value=127)
+                m.message("LPD8", "control_change", control=n, value=0)
+            b.tick()
+    assert set(lays) == {"fx"} and not c.panic_at, (set(lays), c.panic_at)
+    m.message("LPD8", "note_off", note=fx.PADS[0])   # a program 1 release: nothing
+    assert lays[-1] == "fx"
+    m.message("LPD8", "control_change", control=fx.LIT_CCS[0], value=0)   # any program 2 hit
+    assert lays[-1] == "stems", lays[-3:]
 
 
 def test_vertical_mode():
@@ -519,7 +487,7 @@ def test_vertical_mode():
     b = se.Brain(c, [].append, se.Clock(), layout="stems")
     fx.VERTICAL = True
     try:
-        fx.handle_midi(c, "control_change", control=fx.PAD_CCS[0], value=127)
+        fx.handle_midi(c, "control_change", control=fx.LIT_CCS[0], value=127)
         b.tick()
         assert set(b.state) == {(0, "STEM VOCALS")}, b.state
         fx.handle_midi(c, "control_change", control=fx.KNOBS[4], value=0)

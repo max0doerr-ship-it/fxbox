@@ -429,10 +429,7 @@
           <div class="chk" id="ckLpd"><span class="ic"></span><div><div class="t">LPD8</div><div class="d"></div></div>
             <div class="a"></div></div>
           <div class="chk" id="ckLights"><span class="ic"></span><div><div class="t">Pad lights</div><div class="d"></div></div>
-            <div class="a"><select class="btn sm" id="padStyle" title="Toggle pads: tap on, tap off, pads stay lit. Hold pads: effects play while held. Two programs: PROGRAM + pad 1 = hold effects, PROGRAM + pad 2 = toggle pads. Picking one writes it to the LPD8.">
-              <option value="toggle">Toggle pads</option>
-              <option value="hold">Hold pads</option>
-              <option value="programs">Two programs</option></select><button class="btn sm" id="lights">Set up</button></div></div>
+            <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
@@ -627,12 +624,12 @@ function render() {
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
-    const lit = s.settings.lights_done === 4;
+    const lit = s.settings.lights_done === 5;
     check("ckLights", lit, lit ?
-      (s.settings.pad_style === "programs" ? "PROGRAM + pad 1 = hold effects · PROGRAM + pad 2 = toggle pads" : "NOTE = effects · CC = stems · no PROGRAM switching") :
-      s.settings.lights_done ? "press Set up again: one LPD8 program now does NOTE and CC" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
+      "PROGRAM + pad 1 = effects · PROGRAM + pad 2 = stems (NOTE or CC, either works)" :
+      s.settings.lights_done ? "press Set up again: program 1 is now effects, program 2 stems" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
-    if (document.activeElement !== $("padStyle")) $("padStyle").value = s.settings.pad_style || "toggle";
+
     const mapped = s.settings.serato_mapped === 2;
     check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
       s.settings.serato_mapped ? "press Install again for the new loop and snare pads, then Load it in Serato"
@@ -678,11 +675,7 @@ async function act(path, body = {}) {
 $("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
-// one LPD8 program for NOTE and CC: toggle (stays lit) or hold; Set up writes it
-$("padStyle").onchange = async e => {
-  await act("/api/settings", {pad_style: e.target.value});
-  act("/api/lpd8_lights");
-};
+
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };
 $("preset").onclick = () => act("/api/serato_preset");
 $("how").addEventListener("toggle", () => { $("how").dataset.touched = "1"; });
@@ -725,14 +718,18 @@ tp.addEventListener("pointerdown", e => { e.preventDefault(); tp.setPointerCaptu
   else { tPress(3, true); tPress(7, true); } });
 for (const ev of ["pointerup", "pointercancel", "lostpointercapture"])
   tp.addEventListener(ev, () => { tp.classList.remove("on"); tPress(3, false); tPress(7, false); });
+const tLit = [];                            // on-screen stem pads: lit like program 2
 function tPress(i, on) {
   if (on === tHeld.has(i)) return;
   on ? tHeld.add(i) : tHeld.delete(i);
   tPadEls[i].classList.toggle("on", on);
   if (on) replay(tPadEls[i], "hit");
-  // send what the real LPD8 sends in the current mode (NOTE / CC)
-  if (S && S.layout === "stems") sendMidi({type: "control_change", control: CFG.padCCs[i], value: on ? 127 : 0});
-  else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
+  // send what the real LPD8 sends: program 2 (toggle) on the stems screen
+  if (S && S.layout === "stems") {
+    if (!on) return;
+    tLit[i] = !tLit[i];
+    sendMidi({type: "control_change", control: CFG.litCCs[i], value: tLit[i] ? 127 : 0});
+  } else sendMidi({type: on ? "note_on" : "note_off", note: CFG.padNotes[i], velocity: on ? 100 : 0});
 }
 for (let i = 0; i < 8; i++) {               // K1-K4 on top, K5-K8 below
   const w = document.createElement("div");
@@ -782,8 +779,8 @@ function bright(h) {
 }
 
 // ---- Customize: what each effect pad does, and the LPD8's pad colours ------
-// The LPD8 keeps one set of colours per program. Toggle pads (the default)
-// use the stem colours, hold pads use the effect colours.
+// The LPD8 keeps one set of colours per program: effect colours are
+// program 1, stem colours program 2.
 let CZ = null, czTab = "fx";
 const STEM_LABELS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS", "L VOCALS", "L MELODY", "L BASS", "L DRUMS"];
 function czOpen() {
@@ -818,8 +815,8 @@ function czRender() {
 }
 function czHelp(action) {
   $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
-    ? "Pick what each pad does in effects mode (NOTE). <b>SNARE ROLL</b>'s speed is the knob with the same number. These colours are used when the LPD8 is set to hold pads."
-    : "Stem pads are fixed: one row per deck. These colours are the LPD8's lights (toggle pads, both NOTE and CC): resting, and lit while a stem is out or an effect is on.";
+    ? "Pick what each pad does in effects mode (NOTE). <b>SNARE ROLL</b>'s speed is the knob with the same number. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
+    : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
 }
 $("czOpen").onclick = czOpen;
 $("czCancel").onclick = () => $("cz").classList.add("hidden");

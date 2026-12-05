@@ -36,7 +36,7 @@ LOOPS = {"LOOP 1": 1, "LOOP 2": 2, "LOOP 4": 4, "LOOP 8": 8}
 # everything a pad can do in the effects layout, in the order the hub lists them
 ACTIONS = ["ECHO", "REVERB", "ROLL", "SNARE ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8",
            "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
-STEM_WAIT = 0.06             # s: a stem pad going dark waits this long (mode-switch burst)
+STEM_WAIT = 0.03             # s: a stem pad going dark waits this long (mode-switch burst)
 GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
 SNARE_RATES = [1/2, 1/4, 1/8, 1/16, 1/32]   # SNARE ROLL speed, picked by the pad's own knob
 # Knobs: stem levels. Top row K1-K4 = deck 1 (left), bottom row K5-K8 =
@@ -244,22 +244,12 @@ class Brain:
         self.cc = {}                     # (deck, key) -> last CC value sent
         self.started = {}                # pad name -> (press counter, time)
         self.knob_last = list(controls.knobs)
-        self.out_log = collections.deque(maxlen=40)
         self.deck = 0
         self.errors = 0
         self.bpm, self.beat = clock.manual_bpm, 0.0
         self.lock = threading.Lock()
         self.stop = threading.Event()
         self.wake = threading.Event()    # poke(): a pad or knob moved, act now
-        # Following Serato: Serato lights each mapped stem button. Which way
-        # round (lit = stem playing, or lit = stem out) fxbox learns from its
-        # own presses, then it follows changes made on the GRV6 too.
-        self.lit_means_out = None        # None until learned
-        self.on_learn = None             # callback(lit_means_out) to save it
-        self.expect = {}                 # (deck, key) -> (out, time) after fxbox flips a stem
-        self.learn_votes = []
-        self.heard_at = 0.0              # last time Serato said anything
-        self.untrusted = False           # ... too often: don't follow it
         self.loop_latched = None         # LOOP pad tapped: that loop stays on
         self.loop_press = {}             # LOOP pad name -> press counter seen
         self.loop_at = 0.0               # when the loop was switched on
@@ -271,18 +261,6 @@ class Brain:
     def _emit(self, deck, key, on=True, value=None):
         for m in message_for(deck, key, on, value):
             self.send(m)
-        label = TARGETS[key][2]
-        if key == "FX3D" and value % 16 and value != 127:
-            return                       # BUILD's rise: don't flood the hub's list
-        if TARGETS[key][0] == "knob":
-            return                       # knob turns: too many to list
-        elif key.startswith("STEM "):
-            txt = f"{key[5:].lower()} {'out' if on else 'back in'}"
-            self.expect[(deck, key)] = (on, time.monotonic())
-        else:
-            txt = f"{label} {'on' if on else 'off'}"
-        self.out_log.appendleft({"t": time.time(), "src": "SERATO",
-                                 "msg": f"deck {deck + 1}: {txt}"})
 
     def _set(self, deck, key, on):
         self._emit(deck, key, on)
@@ -431,6 +409,7 @@ class Brain:
                 self.bpm, self.beat = self.clock.bpm_beat(now)
             else:
                 on, ccs = self.want(now)
+                self.want_stems(flips)        # program 2 pads still switch stems
                 on |= self.latched            # stems switched off in the stems layout stay off
                 self._snare(now)
             # switch off first (old roll before the new one, the old deck's
@@ -464,67 +443,10 @@ class Brain:
                     pass
             self.state.clear()
 
-    def heard(self, deck, key, lit, now=None):
-        """Serato's light for a stem button changed. Returns True when fxbox
-        took it on (a change made in Serato or on the GRV6)."""
-        now = time.monotonic() if now is None else now
-        dk = (deck, key)
-        with self.lock:
-            self.heard_at = now
-            exp = self.expect.pop(dk, None)
-            if exp is not None and now - exp[1] < 1.0:
-                # the answer to fxbox's own press: learn which way round
-                vote = lit == exp[0]
-                self.learn_votes = (self.learn_votes + [vote])[-4:]
-                v = self.learn_votes
-                if len(v) >= 4 and len(set(v)) > 1 and v[-1] != v[-2]:
-                    # Serato's light flips between agreeing and disagreeing
-                    # with fxbox's own presses: it can't be trusted, so stop
-                    # following it rather than switch stems the wrong way
-                    if not self.untrusted:
-                        self.untrusted = True
-                        self.lit_means_out = None
-                        fx_log("Serato's stem lights don't match fxbox's presses, "
-                               "so fxbox stopped following them")
-                elif not self.untrusted and len(v) >= 2 and v[-1] == v[-2] \
-                        and self.lit_means_out != vote:
-                    self.lit_means_out = vote          # learned (or relearned)
-                    if self.on_learn:
-                        try:
-                            self.on_learn(vote)
-                        except Exception:
-                            pass
-                return False
-            if self.lit_means_out is None or self.untrusted:
-                return False                 # can't tell (yet) which way round
-            out = lit == self.lit_means_out
-            if out == (dk in self.state):
-                return False
-            if out:
-                self.state[dk] = True
-                self.latched.add(dk)         # stays out until switched back
-            else:
-                self.state.pop(dk, None)
-                self.latched.discard(dk)
-            self.out_log.appendleft({"t": time.time(), "src": "SERATO",
-                                     "msg": f"deck {deck + 1}: {key[5:].lower()} "
-                                            f"{'out' if out else 'back in'} (in Serato)"})
-        self.poke()
-        return True
-
     def stems(self):
         """Which stems are out on each deck, as fxbox believes Serato has them."""
         with self.lock:
             return [{st: (d, "STEM " + st) in self.state for st in STEMS} for d in (0, 1)]
-
-    def following(self):
-        """'yes' once fxbox follows Serato's stem buttons, 'learning' while it
-        hears Serato but hasn't learned the light yet, else 'no'."""
-        if self.untrusted:
-            return "off"
-        if self.lit_means_out is not None and self.heard_at:
-            return "yes"
-        return "learning" if self.heard_at else "no"
 
     def track_loaded(self, deck):
         """A new song on this deck: Serato has all its stems playing again.
@@ -607,7 +529,7 @@ class Brain:
                 "armed": None,
                 "knobs": list(self.c.knobs), "level": 0, "active": active,
                 "labels": self.labels(), "deck": self.deck + 1,
-                "stems": self.stems(), "following": self.following(), "fx_on": fx_on}
+                "stems": self.stems(), "fx_on": fx_on}
 
 
 def fx_log(text):
