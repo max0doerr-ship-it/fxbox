@@ -10,9 +10,9 @@ VERSION 4.12  (5 Dec 2026)  -  Colours fix
   - The LPD8 only shows new colours once you pick the program again:
     after saving, press PROGRAM + pad 1 or PROGRAM + pad 2. fxbox now
     says so.
-  - New song on a deck: stems you had out are switched out again on the
-    new song, so the LPD8's lit pads always match. (The LPD8 can't be
-    told to turn a lit pad off.) Tap a pad to bring its stem back.
+  - New song on a deck: all its stems come back. Press PROGRAM + pad 2
+    on the LPD8 to clear the lit pads (it reloads the program dark).
+    Note: that clears the other deck's lit pads too.
 
 
 VERSION 4.11  (4 Dec 2026)  -  Sets itself up

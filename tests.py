@@ -451,7 +451,7 @@ def test_lpd8_lights():
     fx.handle_midi(c, "control_change", control=lpd8.P2_CCS[2], value=127)  # deck 2 bass out
     b.tick()
     assert b.track_loaded(0, keep=False) and set(b.state) == {(1, "STEM BASS")}, b.state
-    assert b.track_loaded(1) and not b.state     # keep: Serato reset it ...
+    assert b.track_loaded(1, keep=True) and not b.state     # keep: Serato reset it ...
     b.tick()
     assert set(b.state) == {(1, "STEM BASS")}     # ... fxbox switches it out again
     assert b.track_loaded(1, keep=False) and not b.state and not b.latched

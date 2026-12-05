@@ -449,7 +449,7 @@ class Brain:
         with self.lock:
             return [{st: (d, "STEM " + st) in self.state for st in STEMS} for d in (0, 1)]
 
-    def track_loaded(self, deck, keep=True):
+    def track_loaded(self, deck, keep=False):
         """A new song on this deck: Serato has all its stems playing again.
         keep: switch the stems that were out back out on the new song, so
         the LPD8's lit pads still match. Else forget them. True if any were."""
