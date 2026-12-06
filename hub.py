@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.14"
+VERSION = "4.15"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -129,6 +129,7 @@ DEFAULTS = {
     "vertical": False,       # LPD8 turned with the pads at the top
     "keep_stems": True,      # new song on a deck: keep its out stems out (lights stay right), else reset them
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
+    "fx_knobs": None,        # the 8 knobs' jobs (None = fxbox's default: drum volume / speed)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
 }
 
@@ -298,15 +299,22 @@ class Hub:
         ok = isinstance(p, list) and len(p) == 8 and all(n in se.ACTIONS for n in p)
         return list(p) if ok else list(se.PADS)
 
+    def fx_knobs(self):
+        k = self.settings.get("fx_knobs")
+        ok = isinstance(k, list) and len(k) == 8 and all(n in se.KNOB_ACTIONS for n in k)
+        return list(k) if ok else list(se.KNOB_NAMES)
+
     def _new_controls(self):
         pads = se.STEM_PADS if self.settings.get("layout", "fx") != "fx" else self.fx_pads()
-        return fx.Controls(pads, se.KNOB_NAMES, se.KNOB_DEFAULTS)
+        knobs = self.fx_knobs()
+        return fx.Controls(pads, knobs, [se.KNOB_START.get(n, 1.0) for n in knobs])
 
     def layout(self):
         """Pad and knob names for the pages."""
         return {"engine": "serato", "layout": self.settings.get("layout", "fx"),
-                "pads": self.controls.pad_names, "knobs": se.KNOB_NAMES,
-                "defaults": se.KNOB_DEFAULTS, "release": [],
+                "pads": self.controls.pad_names, "knobs": list(self.controls.knob_names),
+                "defaults": [se.KNOB_START.get(n, 1.0) for n in self.controls.knob_names],
+                "release": [],
                 "padHelp": se.PAD_HELP, "knobHelp": se.KNOB_HELP}
 
     def _alive(self):
@@ -482,11 +490,16 @@ class Hub:
                     self.settings["lights_done"] = LIGHTS_VERSION
                     self.say("ok", "LPD8 set up by itself: PROGRAM + pad 1 = effects, "
                                    "PROGRAM + pad 2 = stems.", seconds=20)
-            if self.settings.get("serato_mapped") != 2:
+            if self.settings.get("serato_mapped") != se.PRESET_VERSION:
+                had = self.settings.get("serato_mapped")
                 ok, msg = serato_preset.install()
                 log.info("auto Serato preset: %s", msg)
                 if ok:
-                    self.settings["serato_mapped"] = 2
+                    self.settings["serato_mapped"] = se.PRESET_VERSION
+                    if had:
+                        self.say("ok", "fxbox updated its Serato preset (new kick and drum volume). "
+                                       "In Serato: Setup > MIDI, pick fxbox and press Load once.",
+                                 seconds=120)
             try:
                 save_settings(self.settings)
             except Exception as e:
@@ -713,7 +726,7 @@ class Hub:
                     self.set_layout(v)
                 continue
             if k == "serato_mapped":
-                v = 2 if v == 2 else bool(v)
+                v = v if isinstance(v, int) and not isinstance(v, bool) and v > 1 else bool(v)
             if k == "serato_port":
                 changed_port = True
             if k in ("link", "vertical"):
@@ -737,6 +750,20 @@ class Hub:
                             c.pad_names = self.fx_pads()
                             c.owners.clear()
                             c.held.clear()
+                continue
+            if k == "fx_knobs":
+                if v is not None and not (isinstance(v, list) and len(v) == 8
+                                          and all(n in se.KNOB_ACTIONS for n in v)):
+                    continue
+                self.settings[k] = v
+                with self.lock:
+                    c = self.controls
+                    with c.lock:
+                        new = self.fx_knobs()
+                        for i, n in enumerate(new):
+                            if n != c.knob_names[i]:      # a new job starts at its own value
+                                c.knobs[i] = se.KNOB_START.get(n, 1.0)
+                        c.knob_names = new
                 continue
             if k == "colours":
                 import lpd8
@@ -858,6 +885,8 @@ def make_handler(hub, shutdown):
                            "padCCs": fx.PAD_CCS, "padProgs": fx.PAD_PROGS, "litCCs": fx.LIT_CCS,
                            "defaults": lay["defaults"], "actions": se.ACTIONS,
                            "padHelp": se.PAD_HELP, "defaultPads": se.PADS,
+                           "knobActions": se.KNOB_ACTIONS, "knobHelp": se.KNOB_HELP,
+                           "defaultKnobs": se.KNOB_NAMES, "presetVersion": se.PRESET_VERSION,
                            "defaultColours": lpd8.default_colours()}).encode()
 
     class H(BaseHTTPRequestHandler):
@@ -960,13 +989,21 @@ def make_handler(hub, shutdown):
                     if ok and hub.settings.get("lights_done") != LIGHTS_VERSION:
                         hub.settings["lights_done"] = LIGHTS_VERSION
                         save_settings(hub.settings)
+                elif p == "/api/drum_files":
+                    folder = os.path.join(HERE, "samples")
+                    try:
+                        os.startfile(folder)          # Windows: opens it in Explorer
+                        hub.say("ok", "Drag fxbox snare.wav onto Serato's Sampler slot 1 and "
+                                      "fxbox kick.wav onto slot 2.", seconds=60)
+                    except Exception as e:
+                        hub.say("error", f"Couldn't open the drum folder ({folder}): {e}", seconds=60)
                 elif p == "/api/serato_preset":
                     import serato_preset
                     ok, msg = serato_preset.install()
                     log.info("Serato preset: %s", msg)
                     hub.say("ok" if ok else "error", msg, seconds=60)
-                    if ok and hub.settings.get("serato_mapped") != 2:
-                        hub.settings["serato_mapped"] = 2   # 2 = has 4.7's loops and sampler
+                    if ok and hub.settings.get("serato_mapped") != se.PRESET_VERSION:
+                        hub.settings["serato_mapped"] = se.PRESET_VERSION
                         save_settings(hub.settings)
                 elif p == "/api/panic":
                     hub.controls.panic()

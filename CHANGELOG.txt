@@ -3,6 +3,31 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.15  (6 Dec 2026)  -  Snare and kick build-ups
+-------------------------------------------------------
+  - New pads SNARE BUILD and KICK BUILD: an RMX-style drum build-up on
+    the beat. Quarter notes, then 8ths, 16ths (and 32nds for the snare),
+    getting louder as it goes. Let go for the drop. Pads 4 + 8 still
+    mean PANIC and never fire a stray snare.
+  - Default pads: pad 2 = KICK BUILD (was REVERB, which the GRV6 has),
+    pad 4 = SNARE BUILD (was SNARE ROLL). Both are still in Customize.
+    If you changed your pads in Customize before, add the new ones there.
+  - The knobs have jobs now, set in Customize (new Knobs row):
+      K1 SNARE VOLUME   K2 SNARE SPEED   K3 KICK VOLUME   K4 KICK SPEED
+      K8 FX DECK (left = deck 1, right = deck 2)   K5-K7 not used
+    SPEED = how long the build takes: left 8 bars, right 1 bar.
+    VOLUME = how loud it ends. The stem-level knobs can still be picked
+    (Serato can't take stem levels over MIDI, so they only pick a deck).
+  - The drums play from Serato's Sampler, so they're in your mix with no
+    interface. Once: press "Show files" next to Drum sounds in Setup,
+    drag "fxbox snare.wav" onto Sampler slot 1 and "fxbox kick.wav" onto
+    slot 2 (your own samples work too). Keep the slots on Trigger.
+  - The Serato preset has the kick and the two Sampler volumes. fxbox
+    installs it by itself; in Serato press Load on the fxbox preset
+    once more (Setup > MIDI).
+  - SNARE ROLL's speed is now the SNARE SPEED knob.
+
+
 VERSION 4.14  (5 Dec 2026)  -  New songs keep your stems
 --------------------------------------------------------
   - New song on a deck: the stems you had out stay out on the new song,

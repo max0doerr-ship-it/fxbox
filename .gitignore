@@ -7,3 +7,4 @@ __pycache__/
 *.lnk
 update_rollback.txt
 update_note.txt
+!samples/*.wav

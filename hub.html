@@ -137,7 +137,7 @@
   .tknobs label span:first-child { overflow: hidden; text-overflow: ellipsis; }
   .tknobs label span:last-child { color: var(--amber); font-family: var(--mono); }
   .tknobs input { width: 100%; accent-color: var(--amber); margin: 4px 0 0; }
-  .tknobs .kn { font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tknobs .kn { font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; line-height: 1.25; min-height: 2.5em; overflow-wrap: anywhere; }
   .panicbtn { margin-top: 10px; width: 100%; height: 36px; background: rgba(255,61,90,.08); border: 1px solid rgba(255,61,90,.6); color: #ffb3bf;
     border-radius: 10px; font-weight: 800; letter-spacing: .12em; font-size: 11.5px; cursor: pointer; user-select: none; touch-action: none; }
   .panicbtn:hover { background: rgba(255,61,90,.16); }
@@ -304,6 +304,9 @@
   .czpad .cols { display: flex; gap: 6px; }
   .czpad label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; min-width: 0; }
   .czpad input[type=color] { width: 100%; height: 26px; border: 1px solid var(--edge2); border-radius: 7px; background: none; padding: 1px; cursor: pointer; }
+  .czsub { margin: 18px 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .04em; }
+  .czsub small { font-weight: 600; color: var(--faint); margin-left: 6px; letter-spacing: 0; }
+  .czknobs .czpad { background: #1d2025; gap: 6px; }
   .czhelp { font-size: 12.5px; color: var(--dim); margin-top: 14px; line-height: 1.5; }
   .czhelp b { color: var(--text); }
   .czfoot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; }
@@ -355,6 +358,8 @@
       </div>
     </div>
     <div class="czgrid" id="czGrid"></div>
+    <div class="czsub">Knobs <small>both programs · top row K1–K4, bottom row K5–K8</small></div>
+    <div class="czgrid czknobs" id="czKnobs"></div>
     <div class="czhelp" id="czHelp"></div>
     <div class="czfoot">
       <button class="btn" id="czReset">Reset to default</button>
@@ -432,6 +437,9 @@
             <div class="a"><button class="btn sm" id="lights">Set up</button></div></div>
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
+          <div class="chk" id="ckDrums"><span class="ic"></span><div><div class="t">Drum sounds</div>
+            <div class="d">for SNARE / KICK BUILD: drag <b>fxbox snare.wav</b> onto Serato's Sampler slot 1 and <b>fxbox kick.wav</b> onto slot 2</div></div>
+            <div class="a"><button class="btn sm" id="drumFiles">Show files</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
         </div>
         <details class="how" id="how">
@@ -440,6 +448,7 @@
             <li>Press <b>Install</b> next to Serato preset above.</li>
             <li>Open Serato (or restart it, with fxbox already open).</li>
             <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b>, pick the <b>fxbox</b> preset and press <b>Load</b>.</li>
+            <li>Open Serato's <b>SAMPLER</b> panel. Drag <b>fxbox snare.wav</b> onto slot 1 and <b>fxbox kick.wav</b> onto slot 2 (<b>Show files</b> above opens the folder; any snare and kick of your own work too). Leave both slots on <b>Trigger</b>.</li>
           </ol>
           <div class="note" style="margin-top:6px">Then put <b>Echo</b> in FX slot 1, <b>Reverb</b> in slot 2 and a <b>riser</b> (high-pass filter or noise) in slot 3 of both FX units.</div>
         </details>
@@ -513,6 +522,8 @@ buildDecks();
 let VERT = false;
 const place = i => VERT ? (i + 4) % 8 : i;
 const phys = place;                         // swapping is its own inverse
+// a knob's job (set in Customize), "" when it's not used
+function knobJob(j) { const n = ((S && S.knob_names) || CFG.knobs)[j] || ""; return n === "OFF" ? "" : n; }
 function setVertical(v) {
   VERT = !!v;
   $("lpd").classList.toggle("vert", VERT);
@@ -523,15 +534,19 @@ function setVertical(v) {
   padOrder.forEach((i, k) => { if (tPadEls[i]) tPadEls[i].style.order = k; });
   knobOrder.forEach((i, k) => { if (tKnobEls[i]) {
     const w = tKnobEls[i].parentElement; w.style.order = k;
-    setText(w.querySelector(".kn"), CFG.knobs[place(i)] || ""); } });
+    setText(w.querySelector(".kn"), knobJob(place(i))); } });
   document.querySelectorAll(".deck").forEach(row => {
     const d = +row.dataset.d;
     setText(row.querySelector(".dside"), VERT ? (d ? "RIGHT COLUMN" : "LEFT COLUMN")
                                               : (d ? "RIGHT · BOTTOM ROW" : "LEFT · TOP ROW"));
-    row.querySelectorAll(".stem").forEach((el, j) =>
-      setText(el.querySelector(".pad"), `pad ${phys(d ? j : j + 4) + 1} · K${phys(d * 4 + j) + 1}`));
+    row.querySelectorAll(".stem").forEach((el, j) => {
+      const k = stemKnob(d, el.dataset.st);
+      setText(el.querySelector(".pad"), `pad ${phys(d ? j : j + 4) + 1}` + (k >= 0 ? ` · K${phys(k) + 1}` : ""));
+    });
   });
 }
+// the knob set to this deck's stem level in Customize, else -1
+function stemKnob(d, st) { return ((S && S.knob_names) || CFG.knobs).indexOf((d ? "R " : "L ") + st); }
 
 function renderDecks(s) {
   const stems = s.stems || [{}, {}], fxOn = s.fx_on || [[], []];
@@ -540,7 +555,7 @@ function renderDecks(s) {
     const here = s.running && s.layout === "fx" && (s.deck || 1) === d + 1;
     const tag = row.querySelector(".fxtag");
     tag.classList.toggle("here", here);
-    setText(tag, here ? "effects on this deck" : `effects: touch K${phys(d * 4) + 1}–K${phys(d * 4) + 4}`);
+    setText(tag, here ? "effects on this deck" : `effects: hit a deck ${d + 1} stem pad`);
     tag.classList.toggle("hidden", !s.running || s.layout !== "fx");
     const fo = row.querySelector(".fxon"), ftxt = (fxOn[d] || []).join(" · ");
     if (fo.dataset.t !== ftxt) { fo.dataset.t = ftxt;
@@ -552,7 +567,10 @@ function renderDecks(s) {
       prevOut[key] = out;
       el.classList.toggle("out", out);
       setText(el.querySelector(".st"), out ? "OUT" : "ON");
-      el.querySelector(".lvl b").style.width = Math.round((s.knobs[d * 4 + j] ?? 1) * 100) + "%";
+      const k = stemKnob(d, el.dataset.st);
+      setText(el.querySelector(".pad"), `pad ${phys(d ? j : j + 4) + 1}` + (k >= 0 ? ` · K${phys(k) + 1}` : ""));
+      el.querySelector(".lvl").style.visibility = k >= 0 ? "" : "hidden";
+      el.querySelector(".lvl b").style.width = Math.round((k >= 0 ? s.knobs[k] : 1) * 100) + "%";
     });
   });
 }
@@ -630,9 +648,9 @@ function render() {
       s.settings.lights_done ? "press Set up again: program 1 is now effects, program 2 stems" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
 
-    const mapped = s.settings.serato_mapped === 2;
+    const mapped = s.settings.serato_mapped === CFG.presetVersion;
     check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
-      s.settings.serato_mapped ? "press Install again for the new loop and snare pads, then Load it in Serato"
+      s.settings.serato_mapped ? "press Install again for the new drum build-ups, then Load it in Serato"
                                : "one click, then load it in Serato", !!s.settings.serato_mapped);
     setText($("preset"), mapped ? "Again" : "Install");
     $("preset").classList.toggle("go", !mapped);
@@ -678,6 +696,7 @@ $("lights").onclick = () => act("/api/lpd8_lights");
 
 $("layout").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) act("/api/settings", {layout: v}); };
 $("preset").onclick = () => act("/api/serato_preset");
+$("drumFiles").onclick = () => act("/api/drum_files");
 $("how").addEventListener("toggle", () => { $("how").dataset.touched = "1"; });
 $("nudge").oninput = () => { nudgeBusy = Date.now(); render(); };
 $("nudge").onchange = e => { nudgeBusy = Date.now(); act("/api/settings", {sync_nudge: +e.target.value}); };
@@ -751,8 +770,7 @@ function syncTestPad(s) {                  // follow the real LPD8 too
     const j = place(i), v = s.knobs[j] ?? 0;
     if (!(Date.now() - (tBusy[i] || 0) < 600)) el.value = Math.round(v * 127);
     setText(tKnobVals[i], (s.labels && s.labels[j]) || Math.round(v * 100) + "%");
-    setText(el.parentElement.querySelector(".kn"),
-      s.layout !== "stems" && (s.pads || [])[j] === "SNARE ROLL" ? "SNARE SPEED" : CFG.knobs[j] || "");
+    setText(el.parentElement.querySelector(".kn"), knobJob(j));
   });
   const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.layout === "stems";
   tPadEls.forEach((el, i) => {
@@ -785,7 +803,8 @@ let CZ = null, czTab = "fx";
 const STEM_LABELS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS", "L VOCALS", "L MELODY", "L BASS", "L DRUMS"];
 function czOpen() {
   const st = (S && S.settings) || {};
-  CZ = {pads: [...(st.fx_pads || CFG.defaultPads)], colours: JSON.parse(JSON.stringify(st.colours || CFG.defaultColours))};
+  CZ = {pads: [...(st.fx_pads || CFG.defaultPads)], knobs: [...(st.fx_knobs || CFG.defaultKnobs)],
+        colours: JSON.parse(JSON.stringify(st.colours || CFG.defaultColours))};
   czTab = S && S.layout === "stems" ? "stems" : "fx";
   czRender(); $("cz").classList.remove("hidden");
 }
@@ -811,19 +830,35 @@ function czRender() {
     ch.oninput = () => { CZ.colours[hk][i] = ch.value; };
     g.appendChild(d);
   }
+  const kg = $("czKnobs"); kg.innerHTML = ""; kg.classList.toggle("vert", VERT);
+  const kOrder = VERT ? [4,0,5,1,6,2,7,3] : [0,1,2,3,4,5,6,7];
+  for (const i of kOrder) {
+    const d = document.createElement("div"); d.className = "czpad";
+    d.innerHTML = `<div class="n">K${i + 1}</div><select>${CFG.knobActions.map(a =>
+      `<option${a === CZ.knobs[place(i)] ? " selected" : ""}>${esc(a)}</option>`).join("")}</select>`;
+    const sel = d.querySelector("select");
+    const tip = () => { const h = CFG.knobHelp[sel.value]; sel.title = h ? h.join(": ") : ""; };
+    tip();
+    sel.onchange = () => { CZ.knobs[place(i)] = sel.value; tip(); czKnobHelp(sel.value); };
+    kg.appendChild(d);
+  }
   czHelp();
+}
+function czKnobHelp(job) {
+  const h = CFG.knobHelp[job] || ["", ""];
+  $("czHelp").innerHTML = `<b>${esc(job)}</b>: ${esc(h[1] || h[0])}`;
 }
 function czHelp(action) {
   $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
-    ? "Pick what each effect pad does (LPD8 program 1). <b>SNARE ROLL</b>'s speed is the knob with the same number. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
+    ? "Pick what each effect pad and knob does. <b>SNARE BUILD</b> and <b>KICK BUILD</b> use the VOLUME and SPEED knobs. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
     : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
 }
 $("czOpen").onclick = czOpen;
 $("czCancel").onclick = () => $("cz").classList.add("hidden");
 $("czTabs").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) { czTab = v; czRender(); } };
-$("czReset").onclick = () => { CZ = {pads: [...CFG.defaultPads], colours: JSON.parse(JSON.stringify(CFG.defaultColours))}; czRender(); };
+$("czReset").onclick = () => { CZ = {pads: [...CFG.defaultPads], knobs: [...CFG.defaultKnobs], colours: JSON.parse(JSON.stringify(CFG.defaultColours))}; czRender(); };
 $("czSave").onclick = async () => {
-  await api("/api/settings", {fx_pads: CZ.pads, colours: CZ.colours});
+  await api("/api/settings", {fx_pads: CZ.pads, fx_knobs: CZ.knobs, colours: CZ.colours});
   await act("/api/lpd8_lights");
   $("cz").classList.add("hidden");
 };

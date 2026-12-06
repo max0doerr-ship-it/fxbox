@@ -15,6 +15,7 @@ save a preset). Command names come from Serato DJ Pro 5.1's command list:
   censor                           censor
   auto_loop_specific_length        an auto loop of one length
   sample_player_slot_play          play a Sampler slot
+  sample_player_slot_level         a Sampler slot's level (volume)
 Serato 5.1 has no MIDI command for stem levels, so the knobs aren't mapped.
 """
 
@@ -29,6 +30,7 @@ STEM_SLOTS = {"STEM VOCALS": 0, "STEM MELODY": 1, "STEM BASS": 2, "STEM DRUMS": 
 ROLL_SLOTS = {"ROLL0": 1, "ROLL1": 2, "ROLL2": 3, "ROLL3": 4, "ROLL4": 5}
 FX_SLOTS = {"FX1": 0, "FX2": 1, "FX3": 2}
 # Serato's auto-loop sizes, same order as the rolls (1/32 = 0): 1, 2, 4, 8 beats
+SAMPLER_SLOTS = {"SNARE": 0, "KICK": 1}     # Sampler slot 1 = snare, slot 2 = kick
 LOOP_SLOTS = {"LOOP1": 5, "LOOP2": 6, "LOOP4": 7, "LOOP8": 8}
 
 
@@ -71,8 +73,12 @@ def entries():
             elif key in LOOP_SLOTS:
                 out.append((ch, "Note On", num, "auto_loop_specific_length", deck,
                             LOOP_SLOTS[key], HOLD, False))
-            elif key == "SNARE":
-                out.append((ch, "Note On", num, "sample_player_slot_play", 0, 0, PRESS, False))
+            elif key in SAMPLER_SLOTS:
+                out.append((ch, "Note On", num, "sample_player_slot_play", 0,
+                            SAMPLER_SLOTS[key], PRESS, False))
+            elif key.endswith(" LVL") and key[:-4] in SAMPLER_SLOTS:
+                out.append((ch, "Control Change", num, "sample_player_slot_level", 0,
+                            SAMPLER_SLOTS[key[:-4]], KNOB, False))
             elif key == "CENSOR":
                 out.append((ch, "Note On", num, "censor", deck, 0, HOLD, False))
     return out
@@ -88,6 +94,9 @@ def build_xml():
         parts.append("  </control>\n")
     parts.append("</midi>\n")
     return "".join(parts)
+
+
+VERSION = se.PRESET_VERSION
 
 
 def preset_folder():

@@ -43,9 +43,9 @@ The **Test pad** in the hub (show or hide it with the Test pad button) and the p
 3. Open Serato with fxbox already running (Serato only looks for MIDI ports when it starts). In **Setup > MIDI**: turn on **fxbox**, tick **Enable output lighting**, pick the **fxbox** preset and press **Load**.
 4. Pick the FX in **FX unit 1** (used for deck 1) and **FX unit 2** (deck 2): slot 1 **Echo**, slot 2 **Reverb**, slot 3 a **riser** (a high-pass filter or noise).
 
-The preset uses Serato 5.1's own command names. The stem buttons follow a known-working Serato 5 stems mapping; the FX, roll and censor entries are built from Serato's command list and haven't been tried on a real setup yet, so if a pad does nothing, say which. Serato has no MIDI command for stem levels, so the knobs aren't in the preset.
+The preset uses Serato 5.1's own command names. The stem buttons follow a known-working Serato 5 stems mapping; the FX, roll and censor entries are built from Serato's command list and haven't been tried on a real setup yet, so if a pad does nothing, say which. Serato has no MIDI command for stem levels, so the stem knobs aren't in the preset.
 
-What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. CC 2 is FX slot 3's depth (BUILD) and CC 10–13 the four stem levels.
+What fxbox sends: deck 1 on MIDI channel 14, deck 2 on channel 15. Notes 0–2 switch FX slots 1–3, notes 10–14 are loop rolls 1/16 to 1 beat, note 20 censor, notes 30–33 the vocals, melody, bass and drums stems. Notes 40–43 are auto loops 1–8 beats, notes 50 and 51 play Sampler slots 1 and 2 (snare, kick). CC 2 is FX slot 3's depth (BUILD), CC 10–13 the four stem levels and CC 50 / 51 the Sampler slot 1 / 2 levels.
 
 FX slots and stems are on/off buttons in Serato: fxbox presses them once to switch on and once more to switch off.
 
@@ -62,31 +62,32 @@ The LPD8's own **NOTE / CC** buttons pick what the pads do (PROG CHNG does nothi
 
 Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode. The effect pads work on the deck you last touched (a stem knob or stem pad), deck 1 to start with.
 
-**Effect pads (NOTE, hold):**
+**Effect pads (PROGRAM + pad 1, hold).** The default layout; change any pad in the hub's **Customize**:
 
-| Top row | Pad 5 ECHO OUT | Pad 6 BUILD | Pad 7 REVERSE | Pad 8 DRUMS ONLY |
+| Top row | Pad 5 LOOP 1 | Pad 6 LOOP 2 | Pad 7 LOOP 4 | Pad 8 LOOP 8 |
 |---|---|---|---|---|
-| **Bottom row** | **Pad 1 ECHO** | **Pad 2 REVERB** | **Pad 3 ROLL** | **Pad 4 BASS KILL** |
+| **Bottom row** | **Pad 1 ECHO** | **Pad 2 KICK BUILD** | **Pad 3 ROLL** | **Pad 4 SNARE BUILD** |
 
+- **SNARE BUILD / KICK BUILD:** an RMX-style drum build-up on the beat. Quarter notes, then 8ths, 16ths (and 32nds for the snare), getting louder, until you let go for the drop. The drums play from Serato's Sampler: put `samples/fxbox snare.wav` in Sampler slot 1 and `samples/fxbox kick.wav` in slot 2 (or your own snare and kick), slots on Trigger.
 - **ECHO / REVERB:** Serato's echo (FX slot 1) or reverb (slot 2) while held.
 - **ROLL:** 1/4-beat loop roll while held.
-- **BASS KILL:** the bass stem out while held.
-- **ECHO OUT:** echo on straight away. On the next beat the track cuts out (all stems off) and only the echo rings. Let go to bring it back.
-- **BUILD:** a loop roll that keeps getting shorter (1 beat down to 1/16) over 8 bars while FX slot 3 rises. Let go for the drop.
-- **REVERSE:** Serato's censor. Plays backwards while held, and the track carries on underneath.
-- **DRUMS ONLY:** vocals, melody and bass out while held.
+- **LOOP 1 / 2 / 4 / 8:** press for an auto loop of that many beats, press again to end it.
+- Also in Customize: **SNARE ROLL** (one speed), **BASS KILL**, **ECHO OUT**, **BUILD** (a roll that keeps getting shorter while FX slot 3 rises), **REVERSE** (censor), **DRUMS ONLY**.
 - **PANIC: pads 4 + 8 together.** Everything fxbox switched on in Serato goes off at once.
 
 Two pads can share one thing (ECHO and ECHO OUT both use the echo, BASS KILL and DRUMS ONLY both use stems). Letting go of one doesn't switch off the other.
 
-**Knobs:**
+**Knobs** (the same in both programs; change them in **Customize**):
 
-Stem levels, laid out like the stem pads: the top row is deck 1 (left), the bottom row deck 2 (right).
-
-| | Vocals | Melody | Bass | Drums |
+| | K1 | K2 | K3 | K4 |
 |---|---|---|---|---|
-| **Top row (deck 1)** | K1 | K2 | K3 | K4 |
-| **Bottom row (deck 2)** | K5 | K6 | K7 | K8 |
+| **Top row** | SNARE VOLUME | SNARE SPEED | KICK VOLUME | KICK SPEED |
+| **Bottom row** | K5 – | K6 – | K7 – | K8 FX DECK |
+
+- **VOLUME:** how loud the build-up ends (it starts at about half of that and rises). Sent to the Sampler slot's level.
+- **SPEED:** how long the build-up takes: left = 8 bars, then 4, 2, right = 1 bar.
+- **FX DECK:** left = the effect pads work on deck 1, right = deck 2. Hitting a stem pad also picks its deck.
+- A knob can also be a stem level (L/R VOCALS, MELODY, BASS, DRUMS). Serato has no MIDI command for stem levels, so those only pick the deck.
 
 The **Cheat sheet** button in the hub shows all of this on one page you can print.
 

@@ -251,16 +251,90 @@ def test_loop_pads():
 
 
 def test_snare_roll():
-    """SNARE ROLL plays Sampler slot 1 on the grid at the speed its knob sets."""
-    c, b, out = brain(se.PADS)
-    c.knob(3, 0.5)                                       # 1/8
+    """SNARE ROLL plays Sampler slot 1 on the grid at the SNARE SPEED knob's rate."""
+    c, b, out = brain(["ECHO", "REVERB", "ROLL", "SNARE ROLL"] + se.PADS[4:])
+    c.knob(se.KNOB_NAMES.index("SNARE SPEED"), 0.5)     # 1/8
     c.pad(3, True, "lpd8")
     t = time.perf_counter() + 0.06
     for k in range(200):                                 # one beat at 120 = 0.5 s
         b.tick(t + k * 0.0025)
     hits = [m for m in out if m == ("note_on", 13, 50, 127)]
     assert 8 <= len(hits) <= 9, len(hits)
-    assert b.labels()[3] == "snare 1/8"
+
+
+def drum_build(pad, knobs=(), seconds=10.0):
+    """Hold a build-up pad from exactly on a beat; -> [(beat, level)] of each hit."""
+    c, b, out = brain(se.PADS)
+    for name, v in knobs:
+        c.knob(se.KNOB_NAMES.index(name), v)
+    b.clock.anchor = 100.0                       # 120 BPM: beats at 100.0, 100.5 ...
+    i = se.PADS.index(pad)
+    c.pad(i, True, "lpd8")
+    c.stamps[pad] = 100.0
+    drum, _ = se.DRUMS[pad]
+    note, cc = se.TARGETS[drum][1], se.TARGETS[drum + " LVL"][1]
+    hits, level = [], None
+    t = 100.0
+    while t < 100.0 + seconds:
+        n = len(out)
+        b.tick(t)
+        for m in out[n:]:
+            if m[0] == "control_change" and m[2] == cc:
+                level = m[3]
+            if m == ("note_on", 13, note, 127):
+                hits.append((round((t - 100.0) * 2, 3), level))
+        t += 0.001
+    c.pad(i, False, "lpd8")
+    out.clear()
+    b.tick(t + 0.5)
+    assert not [m for m in out if m[2] == note], "kept playing after letting go"
+    return hits
+
+
+def test_drum_builds():
+    """SNARE / KICK BUILD: on the beat, quarter notes then faster (8ths,
+    16ths, 32nds for the snare), louder as they go; SPEED sets the length and
+    VOLUME how loud it ends. Letting go stops it."""
+    # snare, 1-bar build (SPEED right): 2 beats of quarters, 1 of 8ths, 1/2 of 16ths, then 32nds
+    hits = drum_build("SNARE BUILD", [("SNARE SPEED", 1.0), ("SNARE VOLUME", 1.0)], seconds=3.0)
+    beats = [b for b, _ in hits]
+    gaps = [round(y - x, 3) for x, y in zip(beats, beats[1:])]
+    # pad 4 waits GRACE (PANIC is pads 4 + 8), then the grid
+    assert beats[0] <= 0.1 and beats[1:3] == [1.0, 2.0], beats
+    gaps = [round(y - x, 3) for x, y in zip(beats[1:], beats[2:])]
+    assert gaps[:1] == [1.0] and gaps[1:3] == [0.5, 0.5], gaps
+    gaps = [None] + gaps
+    assert gaps[4:6] == [0.25, 0.25] and all(abs(g - 0.125) < 0.003 for g in gaps[6:]), gaps
+    levels = [lv for _, lv in hits]
+    assert levels == sorted(levels) and levels[0] < 80 and levels[-1] == 127, levels
+    # kick, 2-bar build (default speed): never faster than 16ths, quieter volume
+    hits = drum_build("KICK BUILD", [("KICK VOLUME", 0.5)], seconds=6.0)
+    beats = [b for b, _ in hits]
+    gaps = [round(y - x, 3) for x, y in zip(beats, beats[1:])]
+    assert gaps[:4] == [1.0] * 4 and min(gaps) == 0.25, gaps
+    assert max(lv for _, lv in hits) == round(127 * 0.5)
+    # SPEED knob: 8 bars all the way left -> still quarter notes after 4 bars
+    hits = drum_build("SNARE BUILD", [("SNARE SPEED", 0.0)], seconds=8.0)
+    beats = [b for b, _ in hits]
+    assert beats[1:] == [float(n) for n in range(1, 16)], beats
+
+
+def test_drum_build_panic():
+    """SNARE BUILD is on pad 4: PANIC (pads 4 + 8) never fires a hit."""
+    c, b, out = brain(se.PADS)
+    t = time.perf_counter()
+    c.pad(3, True, "lpd8"); c.pad(7, True, "virtual")
+    for k in range(40):
+        b.tick(t + k * 0.005)
+    assert not [m for m in out if m[2] == se.TARGETS["SNARE"][1]], out
+
+
+def test_knob_labels():
+    c, b, out = brain(se.PADS)
+    c.knob(1, 1.0); c.knob(7, 0.9)
+    lab = b.labels()
+    assert lab[0] == "80%" and lab[1] == "1 bar" and lab[3] == "2 bars" and lab[7] == "deck 2", lab
+    assert lab[4] == ""
 
 
 def test_serato_build_rolls_shrink():
@@ -300,14 +374,14 @@ def test_serato_panic_and_deck():
         c.pad(i, True, "lpd8")
     b.tick()
     assert len(b.state) >= 5
-    c.knob(5, 0.5)                                 # deck 2 knob while holding:
+    c.knob(7, 0.9)                                 # FX DECK to deck 2 while holding:
     b.tick()                                       # the effects stay on deck 1
     assert b.state and all(d == 0 for d, _ in b.state), b.state
     for i in (0, 1, 2, 6, 7):
         c.pad(i, False, "lpd8")
     b.tick()
     assert not b.state
-    c.knob(5, 0.6)                                 # nothing held: effects follow deck 2
+    c.knob(7, 0.8)                                 # nothing held: effects follow deck 2
     b.tick()
     for i in (0, 1, 2, 6, 7):
         c.pad(i, True, "lpd8")
@@ -373,7 +447,7 @@ def test_serato_preset():
     import serato_preset as sp
     doc = xml.dom.minidom.parseString(sp.build_xml())
     controls = doc.getElementsByTagName("control")
-    assert len(controls) == 38, len(controls)
+    assert len(controls) == 44, len(controls)
     seen = {(c.getAttribute("channel"), c.getAttribute("event_type"), c.getAttribute("control"))
             for c in controls}
     for deck in (0, 1):
@@ -389,8 +463,10 @@ def test_serato_preset():
 
 
 def test_serato_knobs_split():
-    """K1-K4 = deck 1 stem levels, K5-K8 = deck 2, vocals/melody/bass/drums."""
-    c, b, out = brain()
+    """Stem knobs (a knob job in Customize): L = deck 1, R = deck 2."""
+    c = fx.Controls(se.CLASSIC_PADS, se.STEM_KNOBS, [1.0] * 8)
+    out = []
+    b = se.Brain(c, out.append, se.Clock(bpm=120.0))
     c.knob(2, 0.2)                                 # K3: deck 1 bass
     c.knob(7, 0.6)                                 # K8: deck 2 drums
     b.tick()
