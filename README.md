@@ -64,30 +64,18 @@ Stems you take out stay out when you go back to NOTE. PANIC brings everything ba
 
 **Effect pads (PROGRAM + pad 1, hold).** The default layout; change any pad in the hub's **Customize**:
 
-| Top row | Pad 5 LOOP 1 | Pad 6 LOOP 2 | Pad 7 LOOP 4 | Pad 8 LOOP 8 |
+| Top row | Pad 5 SNARE 1/4 | Pad 6 SNARE 1/8 | Pad 7 SNARE 1/16 | Pad 8 SNARE 1/32 |
 |---|---|---|---|---|
-| **Bottom row** | **Pad 1 ECHO** | **Pad 2 KICK BUILD** | **Pad 3 ROLL** | **Pad 4 SNARE BUILD** |
+| **Bottom row** | **Pad 1 KICK 1/4** | **Pad 2 KICK 1/8** | **Pad 3 KICK 1/16** | **Pad 4 ECHO OUT** |
 
-- **SNARE BUILD / KICK BUILD:** an RMX-style drum build-up on the beat. Quarter notes, then 8ths, 16ths (and 32nds for the snare), getting louder, until you let go for the drop. The drums play from Serato's Sampler: put `samples/fxbox snare.wav` in Sampler slot 1 and `samples/fxbox kick.wav` in slot 2 (or your own snare and kick), slots on Trigger.
-- **ECHO / REVERB:** Serato's echo (FX slot 1) or reverb (slot 2) while held.
-- **ROLL:** 1/4-beat loop roll while held.
-- **LOOP 1 / 2 / 4 / 8:** press for an auto loop of that many beats, press again to end it.
-- Also in Customize: **SNARE ROLL** (one speed), **BASS KILL**, **ECHO OUT**, **BUILD** (a roll that keeps getting shorter while FX slot 3 rises), **REVERSE** (censor), **DRUMS ONLY**.
-- **PANIC: pads 4 + 8 together.** Everything fxbox switched on in Serato goes off at once.
+- **Drum pads (RMX style):** the snare or kick plays on the beat at that pad's speed while you hold it. For a build-up, hold 1/4 and slide across to 1/8, 1/16, 1/32: the newest pad held sets the speed, and it lasts as long as you play it. Let go for the drop. The drums play from Serato's Sampler: put `samples/fxbox snare.wav` in Sampler slot 1 and `samples/fxbox kick.wav` in slot 2 (or your own snare and kick), slots on Trigger. KICK 1/32 is in Customize too.
+- **ECHO OUT:** echo on straight away. On the next beat the track cuts out (all stems off) and only the echo rings. Let go to bring it back.
+- Also in Customize: **ECHO**, **REVERB**, **ROLL**, **LOOP 1 / 2 / 4 / 8** (press on, press again off), **BASS KILL**, **BUILD** (a roll that keeps getting shorter while FX slot 3 rises), **REVERSE** (censor), **DRUMS ONLY**.
+- **PANIC: pads 4 + 8 hit together.** Everything fxbox switched on in Serato goes off at once. Holding pad 8 and hitting pad 4 later doesn't count, so a snare 1/32 into an echo out is fine.
 
 Two pads can share one thing (ECHO and ECHO OUT both use the echo, BASS KILL and DRUMS ONLY both use stems). Letting go of one doesn't switch off the other.
 
-**Knobs** (the same in both programs; change them in **Customize**):
-
-| | K1 | K2 | K3 | K4 |
-|---|---|---|---|---|
-| **Top row** | SNARE VOLUME | SNARE SPEED | KICK VOLUME | KICK SPEED |
-| **Bottom row** | K5 – | K6 – | K7 – | K8 FX DECK |
-
-- **VOLUME:** how loud the build-up ends (it starts at about half of that and rises). Sent to the Sampler slot's level.
-- **SPEED:** how long the build-up takes: left = 8 bars, then 4, 2, right = 1 bar.
-- **FX DECK:** left = the effect pads work on deck 1, right = deck 2. Hitting a stem pad also picks its deck.
-- A knob can also be a stem level (L/R VOCALS, MELODY, BASS, DRUMS). Serato has no MIDI command for stem levels, so those only pick the deck.
+**Knobs** (the same in both programs; change them in **Customize**): K1 **SNARE VOLUME**, K2 **KICK VOLUME** (the Sampler slot levels), K8 **FX DECK** (left = the effect pads work on deck 1, right = deck 2; hitting a stem pad also picks its deck). K3–K7 are free. A knob can also be a stem level (L/R VOCALS, MELODY, BASS, DRUMS), but Serato has no MIDI command for stem levels, so those only pick the deck.
 
 The **Cheat sheet** button in the hub shows all of this on one page you can print.
 

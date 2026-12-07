@@ -136,13 +136,13 @@ const panicPads = [3, 7];
 document.getElementById("panicTxt").textContent = CFG.panic;
 if (CFG.engine === "serato") {
   document.querySelector("#panicTxt").parentElement.lastChild.textContent =
-    " (the right-hand column). Everything fxbox switched on in Serato goes off at once: FX, rolls, loops, the snare roll, and stems come back.";
+    " (the right-hand column). Everything fxbox switched on in Serato goes off at once: FX, rolls, loops and drums stop, and stems come back.";
   document.getElementById("panicMore").textContent = "Let go of the pads before playing them again.";
   document.getElementById("sub").textContent = "Akai LPD8 MK2, program 1 (PROGRAM + pad 1). The LPD8 drives Serato's own effects through fxbox.";
   document.getElementById("nolink").innerHTML = "<b>No Link?</b> Press TAP on the beat in the hub, or type the BPM.";
   document.getElementById("good").innerHTML =
     "<li>LPD8: <b>PROGRAM + pad 1</b> = these effect pads, <b>PROGRAM + pad 2</b> = stems (top row deck 1, bottom deck 2, vocals · melody · bass · drums; hit = out and the pad goes red, hit again = back). NOTE or CC doesn't matter.</li>" +
-    "<li>Drum build-ups (SNARE / KICK BUILD) play Serato's Sampler: snare in slot 1, kick in slot 2. Their VOLUME and SPEED knobs work while you hold the pad.</li>" +
+    "<li>Drum pads play Serato's Sampler (snare slot 1, kick slot 2) at the pad's speed while held. Build-up: hold 1/4, slide to 1/8, 1/16, 1/32. Let go for the drop.</li>" +
     "<li>The effect pads work on the deck FX DECK points at, or the deck of the stem pad you hit last. Knob jobs are set in Customize.</li>" +
     "<li>BUILD and ECHO OUT follow Serato's beat when Link is on, else your TAP / typed BPM.</li>" +
     "<li>Two pads can share an effect: letting go of one doesn't switch off the other.</li>" +

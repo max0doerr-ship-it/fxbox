@@ -157,7 +157,7 @@ def save_settings(s):
 # MIDI: finds the LPD8 and reconnects when it's plugged in later
 # --------------------------------------------------------------------------
 
-LIGHTS_VERSION = 5     # settings "lights_done": 5 = program 1 effects, 2 stems (4.10)
+LIGHTS_VERSION = 6     # settings "lights_done": 5 = program 1 effects, 2 stems (4.10), 6 = drum colours (4.15)
 
 
 class Midi:
@@ -296,6 +296,8 @@ class Hub:
 
     def fx_pads(self):
         p = self.settings.get("fx_pads")
+        if isinstance(p, list):          # pads from older versions
+            p = [se.OLD_PADS.get(n, n) for n in p]
         ok = isinstance(p, list) and len(p) == 8 and all(n in se.ACTIONS for n in p)
         return list(p) if ok else list(se.PADS)
 
@@ -497,7 +499,7 @@ class Hub:
                 if ok:
                     self.settings["serato_mapped"] = se.PRESET_VERSION
                     if had:
-                        self.say("ok", "fxbox updated its Serato preset (new kick and drum volume). "
+                        self.say("ok", "fxbox updated its Serato preset (kick and drum volumes). "
                                        "In Serato: Setup > MIDI, pick fxbox and press Load once.",
                                  seconds=120)
             try:
@@ -739,6 +741,8 @@ class Hub:
                                      args=(self.settings["midi_name"], self.settings.get("colours"),
                                            (1, 2), v)).start()
             if k == "fx_pads":
+                if isinstance(v, list):
+                    v = [se.OLD_PADS.get(n, n) for n in v]
                 if v is not None and not (isinstance(v, list) and len(v) == 8
                                           and all(n in se.ACTIONS for n in v)):
                     continue

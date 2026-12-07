@@ -438,7 +438,7 @@
           <div class="chk" id="ckMap"><span class="ic"></span><div><div class="t">Serato preset</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go" id="preset">Install</button></div></div>
           <div class="chk" id="ckDrums"><span class="ic"></span><div><div class="t">Drum sounds</div>
-            <div class="d">for SNARE / KICK BUILD: drag <b>fxbox snare.wav</b> onto Serato's Sampler slot 1 and <b>fxbox kick.wav</b> onto slot 2</div></div>
+            <div class="d">for the drum pads: drag <b>fxbox snare.wav</b> onto Serato's Sampler slot 1 and <b>fxbox kick.wav</b> onto slot 2</div></div>
             <div class="a"><button class="btn sm" id="drumFiles">Show files</button></div></div>
           <div class="chk" id="ckLink"><span class="ic"></span><div><div class="t">Tempo from Serato</div><div class="d"></div></div><div class="a"></div></div>
         </div>
@@ -448,7 +448,7 @@
             <li>Press <b>Install</b> next to Serato preset above.</li>
             <li>Open Serato (or restart it, with fxbox already open).</li>
             <li>In Serato: <b>Setup &gt; MIDI</b>, turn on <b>fxbox</b>, tick <b>Enable output lighting</b>, pick the <b>fxbox</b> preset and press <b>Load</b>.</li>
-            <li>Open Serato's <b>SAMPLER</b> panel. Drag <b>fxbox snare.wav</b> onto slot 1 and <b>fxbox kick.wav</b> onto slot 2 (<b>Show files</b> above opens the folder; any snare and kick of your own work too). Leave both slots on <b>Trigger</b>.</li>
+            <li>For the drum pads, open Serato's <b>SAMPLER</b> panel. Drag <b>fxbox snare.wav</b> onto slot 1 and <b>fxbox kick.wav</b> onto slot 2 (<b>Show files</b> above opens the folder; any snare and kick of your own work too). Leave both slots on <b>Trigger</b>.</li>
           </ol>
           <div class="note" style="margin-top:6px">Then put <b>Echo</b> in FX slot 1, <b>Reverb</b> in slot 2 and a <b>riser</b> (high-pass filter or noise) in slot 3 of both FX units.</div>
         </details>
@@ -642,15 +642,15 @@ function render() {
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
-    const lit = s.settings.lights_done === 5;
+    const lit = s.settings.lights_done === 6;
     check("ckLights", lit, lit ?
       "PROGRAM + pad 1 = effects · PROGRAM + pad 2 = stems (NOTE or CC, either works)" :
-      s.settings.lights_done ? "press Set up again: program 1 is now effects, program 2 stems" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
+      s.settings.lights_done ? "press Set up again for the new drum pad colours" : "once: lets the stem pads stay lit", !!s.settings.lights_done);
     setText($("lights"), lit ? "Again" : "Set up");
 
     const mapped = s.settings.serato_mapped === CFG.presetVersion;
     check("ckMap", mapped, mapped ? "installed · in Serato's Setup > MIDI pick fxbox and press Load" :
-      s.settings.serato_mapped ? "press Install again for the new drum build-ups, then Load it in Serato"
+      s.settings.serato_mapped ? "press Install again for the new drum pads, then Load it in Serato"
                                : "one click, then load it in Serato", !!s.settings.serato_mapped);
     setText($("preset"), mapped ? "Again" : "Install");
     $("preset").classList.toggle("go", !mapped);
@@ -850,7 +850,7 @@ function czKnobHelp(job) {
 }
 function czHelp(action) {
   $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
-    ? "Pick what each effect pad and knob does. <b>SNARE BUILD</b> and <b>KICK BUILD</b> use the VOLUME and SPEED knobs. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
+    ? "Pick what each effect pad and knob does. Drum pads (SNARE / KICK 1/4 to 1/32) play while held at that speed: slide to faster pads to build up. Their volume is the SNARE / KICK VOLUME knob. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
     : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
 }
 $("czOpen").onclick = czOpen;

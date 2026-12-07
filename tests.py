@@ -209,11 +209,14 @@ def test_serato_toggles_shared():
     assert ("note_on", 13, 0, 127) in out and not b.state
 
 
+LOOP_LAYOUT = ["ECHO", "REVERB", "ROLL", "SNARE 1/16", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8"]
+
+
 def test_loop_pads():
     """LOOP pads: one press turns the loop on, the next press turns it off,
     whether the pad is held or tapped, on hold or toggle (lit) pads. PANIC
     (pads 4 + 8) stops it and never starts one."""
-    c, b, out = brain(se.PADS)
+    c, b, out = brain(LOOP_LAYOUT)
     note = lambda n: [m for m in out if m[2] == se.TARGETS[n][1]]
     t = time.perf_counter()
     c.pad(5, True, "lpd8"); b.tick(t + 0.06)            # LOOP 2 pressed: on
@@ -250,91 +253,95 @@ def test_loop_pads():
     assert not note("LOOP8") and not b.state, out
 
 
-def test_snare_roll():
-    """SNARE ROLL plays Sampler slot 1 on the grid at the SNARE SPEED knob's rate."""
-    c, b, out = brain(["ECHO", "REVERB", "ROLL", "SNARE ROLL"] + se.PADS[4:])
-    c.knob(se.KNOB_NAMES.index("SNARE SPEED"), 0.5)     # 1/8
-    c.pad(3, True, "lpd8")
-    t = time.perf_counter() + 0.06
-    for k in range(200):                                 # one beat at 120 = 0.5 s
-        b.tick(t + k * 0.0025)
-    hits = [m for m in out if m == ("note_on", 13, 50, 127)]
-    assert 8 <= len(hits) <= 9, len(hits)
-
-
-def drum_build(pad, knobs=(), seconds=10.0):
-    """Hold a build-up pad from exactly on a beat; -> [(beat, level)] of each hit."""
+def drum_hits(presses, until):
+    """Press / let go drum pads at beat times (120 BPM, beats at 100.0,
+    100.5 ...): presses = [(beat, pad, down)]. -> {drum: [beats of hits]}."""
     c, b, out = brain(se.PADS)
-    for name, v in knobs:
-        c.knob(se.KNOB_NAMES.index(name), v)
-    b.clock.anchor = 100.0                       # 120 BPM: beats at 100.0, 100.5 ...
-    i = se.PADS.index(pad)
-    c.pad(i, True, "lpd8")
-    c.stamps[pad] = 100.0
-    drum, _ = se.DRUMS[pad]
-    note, cc = se.TARGETS[drum][1], se.TARGETS[drum + " LVL"][1]
-    hits, level = [], None
+    b.clock.anchor = 100.0
+    hits = {"SNARE": [], "KICK": []}
+    notes = {se.TARGETS[d][1]: d for d in hits}
+    presses = sorted(presses)
     t = 100.0
-    while t < 100.0 + seconds:
+    while t < 100.0 + until / 2:
+        beat = (t - 100.0) * 2
+        while presses and presses[0][0] <= beat + 1e-9:
+            _, pad, down = presses.pop(0)
+            c.pad(se.PADS.index(pad), down, "lpd8")
+            if down:
+                c.stamps[pad] = t
         n = len(out)
         b.tick(t)
         for m in out[n:]:
-            if m[0] == "control_change" and m[2] == cc:
-                level = m[3]
-            if m == ("note_on", 13, note, 127):
-                hits.append((round((t - 100.0) * 2, 3), level))
+            if m[0] == "note_on" and m[3] == 127 and m[2] in notes:
+                hits[notes[m[2]]].append(round(beat, 2))
         t += 0.001
-    c.pad(i, False, "lpd8")
-    out.clear()
-    b.tick(t + 0.5)
-    assert not [m for m in out if m[2] == note], "kept playing after letting go"
-    return hits
+    return hits, out, b
 
 
-def test_drum_builds():
-    """SNARE / KICK BUILD: on the beat, quarter notes then faster (8ths,
-    16ths, 32nds for the snare), louder as they go; SPEED sets the length and
-    VOLUME how loud it ends. Letting go stops it."""
-    # snare, 1-bar build (SPEED right): 2 beats of quarters, 1 of 8ths, 1/2 of 16ths, then 32nds
-    hits = drum_build("SNARE BUILD", [("SNARE SPEED", 1.0), ("SNARE VOLUME", 1.0)], seconds=3.0)
-    beats = [b for b, _ in hits]
-    gaps = [round(y - x, 3) for x, y in zip(beats, beats[1:])]
-    # pad 4 waits GRACE (PANIC is pads 4 + 8), then the grid
-    assert beats[0] <= 0.1 and beats[1:3] == [1.0, 2.0], beats
-    gaps = [round(y - x, 3) for x, y in zip(beats[1:], beats[2:])]
-    assert gaps[:1] == [1.0] and gaps[1:3] == [0.5, 0.5], gaps
-    gaps = [None] + gaps
-    assert gaps[4:6] == [0.25, 0.25] and all(abs(g - 0.125) < 0.003 for g in gaps[6:]), gaps
-    levels = [lv for _, lv in hits]
-    assert levels == sorted(levels) and levels[0] < 80 and levels[-1] == 127, levels
-    # kick, 2-bar build (default speed): never faster than 16ths, quieter volume
-    hits = drum_build("KICK BUILD", [("KICK VOLUME", 0.5)], seconds=6.0)
-    beats = [b for b, _ in hits]
-    gaps = [round(y - x, 3) for x, y in zip(beats, beats[1:])]
-    assert gaps[:4] == [1.0] * 4 and min(gaps) == 0.25, gaps
-    assert max(lv for _, lv in hits) == round(127 * 0.5)
-    # SPEED knob: 8 bars all the way left -> still quarter notes after 4 bars
-    hits = drum_build("SNARE BUILD", [("SNARE SPEED", 0.0)], seconds=8.0)
-    beats = [b for b, _ in hits]
-    assert beats[1:] == [float(n) for n in range(1, 16)], beats
+def test_drum_pads_rmx():
+    """RMX style: hold SNARE 1/4 and slide to 1/8, 1/16, 1/32 by hand; the
+    newest pad held sets the speed, on the beat grid, as long as you play."""
+    gaps = lambda h: [round(y - x, 3) for x, y in zip(h, h[1:])]
+    hits, out, b = drum_hits([(0, "SNARE 1/4", True), (2, "SNARE 1/8", True),
+                              (3, "SNARE 1/16", True), (3.5, "SNARE 1/32", True),
+                              (4.5, "SNARE 1/4", False), (4.5, "SNARE 1/8", False),
+                              (4.5, "SNARE 1/16", False), (4.5, "SNARE 1/32", False)], 6)
+    h = hits["SNARE"]
+    assert h[:2] == [0.0, 1.0] and h[2:4] == [2.0, 2.5], h
+    assert h[4:7] == [3.0, 3.25, 3.5] and all(abs(g - 0.125) < 0.011 for g in gaps(h)[6:]), h
+    assert max(h) < 4.5 and not hits["KICK"], hits
+    assert b.cc[(0, "SNARE LVL")] == round(127 * 0.8)
+    # back to a slower pad still held: that one plays again
+    hits, _, _ = drum_hits([(0, "KICK 1/4", True), (1, "KICK 1/8", True), (2, "KICK 1/8", False),
+                            (4, "KICK 1/4", False)], 5)
+    assert hits["KICK"] == [0.0, 1.0, 1.5, 2.0, 3.0], hits
+    # pressed late: within a quarter step it's on the beat, else the next step
+    hits, _, _ = drum_hits([(0.1, "KICK 1/4", True), (1.2, "KICK 1/4", False)], 2)
+    assert hits["KICK"][0] == 0.1 and hits["KICK"][1:] == [1.0], hits
+    hits, _, _ = drum_hits([(0.6, "KICK 1/4", True), (1.2, "KICK 1/4", False)], 2)
+    assert hits["KICK"] == [1.0], hits
+    # snare and kick together
+    hits, _, _ = drum_hits([(0, "KICK 1/8", True), (0, "SNARE 1/4", True)], 2)
+    assert hits["KICK"] == [0.0, 0.5, 1.0, 1.5] and hits["SNARE"] == [0.0, 1.0], hits
 
 
-def test_drum_build_panic():
-    """SNARE BUILD is on pad 4: PANIC (pads 4 + 8) never fires a hit."""
+def test_drum_volume_knobs():
+    c, b, out = brain(se.PADS)
+    c.knob(se.KNOB_NAMES.index("KICK VOLUME"), 0.5)
+    c.pad(0, True, "lpd8")
+    b.tick(time.perf_counter() + 0.01)
+    assert b.cc[(0, "KICK LVL")] == round(127 * 0.5)
+    assert ("control_change", 13, 51, 64) in out, out
+
+
+def test_panic_only_together():
+    """PANIC needs pads 4 + 8 hit together; holding pad 8 (SNARE 1/32) and
+    hitting pad 4 (ECHO OUT) later is just playing. PANIC never fires a snare."""
     c, b, out = brain(se.PADS)
     t = time.perf_counter()
     c.pad(3, True, "lpd8"); c.pad(7, True, "virtual")
     for k in range(40):
         b.tick(t + k * 0.005)
     assert not [m for m in out if m[2] == se.TARGETS["SNARE"][1]], out
+    assert c.panic_at
+    c.pad(3, False, "lpd8"); c.pad(7, False, "virtual")
+    c2, b2, out2 = brain(se.PADS)
+    c2.pad(7, True, "lpd8")
+    time.sleep(fx.PANIC_WINDOW + 0.05)
+    c2.pad(3, True, "lpd8")
+    assert not c2.panic_at and {"SNARE 1/32", "ECHO OUT"} <= set(c2.snapshot())
+
+
+def test_old_pads_carry_over():
+    assert all(se.OLD_PADS[n] in se.ACTIONS for n in se.OLD_PADS)
+    assert all(n in se.ACTIONS for n in se.PADS)
 
 
 def test_knob_labels():
     c, b, out = brain(se.PADS)
-    c.knob(1, 1.0); c.knob(7, 0.9)
+    c.knob(7, 0.9)
     lab = b.labels()
-    assert lab[0] == "80%" and lab[1] == "1 bar" and lab[3] == "2 bars" and lab[7] == "deck 2", lab
-    assert lab[4] == ""
+    assert lab[0] == "80%" and lab[7] == "deck 2" and lab[4] == "", lab
 
 
 def test_serato_build_rolls_shrink():
@@ -424,7 +431,7 @@ def test_serato_stems_layouts():
     time.sleep(se.STEM_WAIT + 0.02); b.tick()
     assert set(b.state) == {(1, "STEM VOCALS")}, b.state
     b.layout = "fx"                                # program 1: FX pads,
-    c.pad_names = list(se.PADS)                    # the stem stays off
+    c.pad_names = list(LOOP_LAYOUT)                # the stem stays off
     c.pad(0, True, "lpd8")
     b.tick()
     assert set(b.state) == {(1, "STEM VOCALS"), (0, "FX1")}, b.state

@@ -33,34 +33,34 @@ import fxbox as fx
 # ---------------------------------------------------------------------------
 
 # Effect pads 1-8 (LPD8 program 1). The hub's Customize panel can change them.
-PADS = ["ECHO", "KICK BUILD", "ROLL", "SNARE BUILD", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8"]
+# Default: RMX-style drums. Top row = snare, bottom row = kick, slow to fast
+# left to right: slide across a row for a build-up. Pad 4 = ECHO OUT.
+PADS = ["KICK 1/4", "KICK 1/8", "KICK 1/16", "ECHO OUT",
+        "SNARE 1/4", "SNARE 1/8", "SNARE 1/16", "SNARE 1/32"]
 CLASSIC_PADS = ["ECHO", "REVERB", "ROLL", "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
 LOOPS = {"LOOP 1": 1, "LOOP 2": 2, "LOOP 4": 4, "LOOP 8": 8}
 # everything a pad can do in the effects layout, in the order the hub lists them
-ACTIONS = ["ECHO", "REVERB", "ROLL", "SNARE BUILD", "KICK BUILD", "SNARE ROLL",
-           "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8",
-           "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
+DRUM_RATES = {"1/4": 1.0, "1/8": 1/2, "1/16": 1/4, "1/32": 1/8}   # name -> beats between hits
+# drum pad -> (drum, beats between hits)
+DRUM_PADS = {f"{d} {r}": (d, b) for d in ("SNARE", "KICK") for r, b in DRUM_RATES.items()}
+ACTIONS = list(DRUM_PADS) + ["ECHO", "REVERB", "ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8",
+                             "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
+# pads from older versions -> what they are now
+OLD_PADS = {"SNARE ROLL": "SNARE 1/16", "SNARE BUILD": "SNARE 1/16", "KICK BUILD": "KICK 1/4"}
 STEM_WAIT = 0.03             # s: a stem pad going dark waits this long (mode-switch burst)
 GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
-SNARE_RATES = [1/2, 1/4, 1/8, 1/16, 1/32]   # SNARE ROLL speed, picked by the SNARE SPEED knob
-
-# Drum build-ups (SNARE BUILD, KICK BUILD): Serato's Sampler plays the drum
-# (snare in slot 1, kick in slot 2) on the beat, quarter notes first, then
-# faster and faster, and louder, until you let go (the drop).
-#   (where in the build, 0..1, hits every this many beats)
-DRUM_STEPS = [(0.0, 1.0), (0.5, 1/2), (0.75, 1/4), (0.875, 1/8)]
-DRUMS = {"SNARE BUILD": ("SNARE", 1/8), "KICK BUILD": ("KICK", 1/4)}   # pad -> (drum, fastest hit)
-DRUM_LENS = [32, 16, 8, 4]   # SPEED knob, slow to fast: 8, 4, 2 or 1 bar build
-DRUM_START = 0.55            # a build starts at this much of its VOLUME knob, ends at all of it
-# Knobs: each one has a job, set in Customize. The default: top row K1-K4 =
-# the drum build-ups' volume and speed, K8 = which deck the effect pads use.
+# Drums (RMX style): Serato's Sampler plays the snare (slot 1) or kick
+# (slot 2) on the beat at the speed of the pad you hold. Hold a slower pad,
+# slide to faster ones: that's the build-up, as long as you play it. The
+# newest pad held sets the speed; let go of all of them to stop.
+# Knobs: each one has a job, set in Customize. The default: K1 snare
+# volume, K2 kick volume, K8 = which deck the effect pads use.
 STEM_KNOBS = ["L VOCALS", "L MELODY", "L BASS", "L DRUMS",
               "R VOCALS", "R MELODY", "R BASS", "R DRUMS"]
-KNOB_ACTIONS = ["SNARE VOLUME", "SNARE SPEED", "KICK VOLUME", "KICK SPEED", "FX DECK", "OFF"] + STEM_KNOBS
-KNOB_NAMES = ["SNARE VOLUME", "SNARE SPEED", "KICK VOLUME", "KICK SPEED",
+KNOB_ACTIONS = ["SNARE VOLUME", "KICK VOLUME", "FX DECK", "OFF"] + STEM_KNOBS
+KNOB_NAMES = ["SNARE VOLUME", "KICK VOLUME", "OFF", "OFF",
               "OFF", "OFF", "OFF", "FX DECK"]
-KNOB_START = {"SNARE VOLUME": 0.8, "KICK VOLUME": 0.8, "SNARE SPEED": 0.6, "KICK SPEED": 0.6,
-              "FX DECK": 0.0, "OFF": 0.0}
+KNOB_START = {"SNARE VOLUME": 0.8, "KICK VOLUME": 0.8, "FX DECK": 0.0, "OFF": 0.0}
 KNOB_DEFAULTS = [KNOB_START.get(n, 1.0) for n in KNOB_NAMES]
 ROLL_LEN = 1/4          # ROLL pad length (beats)
 BUILD_LEN = 32          # BUILD: 8 bars, the usual house build
@@ -98,22 +98,18 @@ PAD_HELP = {
     "BUILD": "8-bar build: roll keeps getting shorter while FX slot 3 rises. Let go to drop.",
     "REVERSE": "Plays backwards while held, the track carries on underneath (Serato's censor).",
     "DRUMS ONLY": "Vocals, melody and bass out while held, just the drums play.",
-    "SNARE ROLL": "Plays Serato's Sampler slot 1 (load a snare there) on the beat while held, "
-                  "at one speed (the SNARE SPEED knob: 1/2 to 1/32 beat).",
-    "SNARE BUILD": "Snare build-up (Sampler slot 1): quarter notes, then 8ths, 16ths and 32nds, "
-                   "getting louder. Let go to drop. Knobs: SNARE VOLUME, SNARE SPEED (how long the build is).",
-    "KICK BUILD": "Kick build-up (Sampler slot 2): quarter notes, then 8ths and 16ths, "
-                  "getting louder. Let go to drop. Knobs: KICK VOLUME, KICK SPEED (how long the build is).",
 }
+for _n, (_d, _b) in DRUM_PADS.items():
+    PAD_HELP[_n] = (f"{_d.capitalize()} (Sampler slot {1 if _d == 'SNARE' else 2}) every "
+                    f"{_n.split()[1]} note while held, on the beat. Slide to a faster pad to build up. "
+                    f"Volume: the {_d} VOLUME knob.")
 for _n, _b in LOOPS.items():
     PAD_HELP[_n] = f"{_b}-beat loop. Press: on. Press again: off."
 KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level (picks the deck)"]
              for n in STEM_KNOBS}
 KNOB_HELP.update({
-    "SNARE VOLUME": ["Sampler slot 1", "how loud the snare build-up ends"],
-    "SNARE SPEED": ["snare build length", "left = 8 bars, right = 1 bar"],
-    "KICK VOLUME": ["Sampler slot 2", "how loud the kick build-up ends"],
-    "KICK SPEED": ["kick build length", "left = 8 bars, right = 1 bar"],
+    "SNARE VOLUME": ["Sampler slot 1", "snare volume"],
+    "KICK VOLUME": ["Sampler slot 2", "kick volume"],
     "FX DECK": ["effects deck", "left = deck 1, right = deck 2"],
     "OFF": ["", "not used"],
 })
@@ -175,15 +171,6 @@ def knob_deck(name, v):
     if name == "FX DECK":
         return 0 if v < 0.5 else 1
     return None
-
-
-def drum_rate(progress, fastest):
-    """Beats between drum hits this far into a build."""
-    r = 1.0
-    for at, rate in DRUM_STEPS:
-        if progress >= at:
-            r = rate
-    return max(r, fastest)
 
 
 def pick(options, v):
@@ -317,8 +304,7 @@ class Brain:
         self.loop_deck = 0               # ... and on which deck
         self.loop_seen = controls.counter   # presses before this don't count
         self.stem_back = []              # (pad, time): stem pads gone dark, waiting
-        self.snare_step = None           # SNARE ROLL: last grid step it played
-        self.drum = {}                   # SNARE / KICK BUILD pad -> where its build is
+        self.drum_last = {}              # drum -> beat of its last hit
 
     # ---- sending --------------------------------------------------------------
     def _emit(self, deck, key, on=True, value=None):
@@ -436,43 +422,44 @@ class Brain:
         return GRACE if name in names and names.index(name) in fx.PANIC_COMBO else 0.0
 
     def _drums(self, now):
-        """SNARE ROLL (one speed) and the SNARE / KICK BUILD build-ups."""
+        """Drum pads: each drum plays on the beat grid of the newest pad held
+        for it (1/4 = every beat ... 1/32 = every 1/8 beat)."""
         held, stamps = self.c.snapshot(), self.c.stamp_snapshot()
         _, beat = self.clock.bpm_beat(now)
-        # SNARE ROLL: Sampler slot 1 on the grid at the SNARE SPEED rate
-        if "SNARE ROLL" not in held or now - stamps.get("SNARE ROLL", now) < self._grace("SNARE ROLL"):
-            self.snare_step = None
-        else:
-            rate = pick(SNARE_RATES, self.knob_value("SNARE SPEED"))
-            step = math.floor(beat / rate + 1e-6)
-            if self.snare_step is None or step != self.snare_step[0]:
-                self._level("SNARE", self.knob_value("SNARE VOLUME"))
-                self._hit("SNARE")
-            self.snare_step = (step, rate)
-        # build-ups
-        for name, (drum, fastest) in DRUMS.items():
-            cnt = held.get(name)
-            st = self.drum.get(name)
-            if cnt is None:
-                self.drum.pop(name, None)
+        # drum -> the newest pad held for it (one still in its GRACE wait
+        # leaves the one before it playing, so a roll never skips a step)
+        newest = {}                               # drum -> (press counter, pad)
+        for name, cnt in held.items():
+            if name in DRUM_PADS and now - stamps.get(name, now) >= self._grace(name):
+                d = DRUM_PADS[name][0]
+                if d not in newest or cnt > newest[d][0]:
+                    newest[d] = (cnt, name)
+        for drum in ("SNARE", "KICK"):
+            if drum not in newest:
+                if not any(n in held and DRUM_PADS[n][0] == drum for n in DRUM_PADS):
+                    self.drum_last.pop(drum, None)
                 continue
-            if st is None or st["cnt"] != cnt:
-                t0 = min(now, stamps.get(name, now))
-                _, b = self.clock.bpm_beat(t0)
-                # pressed just after a beat (within a sixteenth) counts as on it
-                b0 = math.floor(b) if b - math.floor(b) < 0.25 else math.ceil(b)
-                st = self.drum[name] = {"cnt": cnt, "t0": t0, "b0": b0, "next": float(b0)}
-            if now - st["t0"] < self._grace(name):
+            name = newest[drum][1]
+            rate = DRUM_PADS[name][1]
+            self._level(drum, self.knob_value(drum + " VOLUME"))
+            grid = math.floor(beat / rate + 1e-6) * rate      # the grid point just passed
+            last = self.drum_last.get(drum)
+            if last is None:
+                # first hit: now if pressed up to a quarter step after a grid
+                # point (a slightly late hit isn't a step late), else the next one
+                pressed = self.clock.bpm_beat(min(now, stamps.get(name, now)))[1]
+                if pressed - grid > 0.25 * rate + 1e-6:
+                    self.drum_last[drum] = grid
+                    continue
+            elif grid <= last + 1e-6:
+                if last - grid > 4:                   # the beat jumped back (tempo / Link)
+                    self.drum_last[drum] = grid
                 continue
-            length = pick(DRUM_LENS, self.knob_value(drum + " SPEED"))
-            if st["next"] - beat > 4:                 # the beat jumped back (tempo / Link)
-                st["next"] = float(math.ceil(beat))
-            p = min(1.0, max(0.0, beat - st["b0"]) / length)
-            self._level(drum, self.knob_value(drum + " VOLUME") * (DRUM_START + (1 - DRUM_START) * p))
-            if beat >= st["next"] - 1e-6:
-                self._hit(drum)
-                while st["next"] <= beat + 1e-6:      # never a burst of late hits
-                    st["next"] += drum_rate((st["next"] - st["b0"]) / length, fastest)
+            elif beat - grid > 0.25 * rate + 1e-6:    # too late for this step: skip it
+                self.drum_last[drum] = grid
+                continue
+            self.drum_last[drum] = grid
+            self._hit(drum)
 
     def want_stems(self, flips=()):
         """Stem pads (LPD8 program 2): each stem follows its pad's light."""
@@ -602,7 +589,7 @@ class Brain:
         """Something is timed (BUILD's roll, ECHO OUT waiting for the beat)."""
         held = self.c.snapshot()
         return bool(self.started) or bool(self.stem_back) or \
-            any(n in held for n in ("SNARE ROLL", *DRUMS, *LOOPS))
+            any(n in held for n in (*DRUM_PADS, *LOOPS))
 
     def run(self):
         """Ticks the moment a pad or knob changes (poke), and every 2 ms while
@@ -626,10 +613,7 @@ class Brain:
     def labels(self):
         out = []
         for name, v in zip(self.c.knob_names, self.c.knobs):
-            if name.endswith(" SPEED"):
-                bars = pick(DRUM_LENS, v) // 4
-                out.append(f"{bars} bar" + ("s" if bars > 1 else ""))
-            elif name == "FX DECK":
+            if name == "FX DECK":
                 out.append("deck 1" if v < 0.5 else "deck 2")
             elif name == "OFF":
                 out.append("")

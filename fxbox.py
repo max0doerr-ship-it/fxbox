@@ -125,6 +125,8 @@ LIMIT = 0.98             # the safety limiter only acts above this level
 # to stop every effect at once. Indexes are 0-based.
 PANIC_COMBO = (3, 7)
 PANIC_TEXT = "Pads 4 + 8 together"
+PANIC_WINDOW = 0.15      # s: the two PANIC pads must land this close together
+                         # (holding pad 8 and hitting pad 4 later is just playing)
 
 
 # BUILD's roll gets shorter as the build goes on: 1 beat, then 1/2, 1/4, 1/8, 1/16
@@ -170,6 +172,7 @@ class Controls:
         self.stamps = {}            # effect name -> exact time it was last pressed / let go
         self.lock = threading.Lock()
         self.presses = {}           # effect name -> counter of its latest press
+        self.down_at = {}           # (source, pad index) -> when it went down
 
     def set_page(self, p):
         if 0 <= p < len(PAGE_ORDER):
@@ -187,10 +190,15 @@ class Controls:
                     return
                 name = self.pad_names[i]
                 self.owners[key] = name
-                down = {idx for (src, idx) in self.owners}
-                if i in PANIC_COMBO and all(p in down for p in PANIC_COMBO):
-                    self._panic_locked()
-                    return
+                now = time.perf_counter()
+                self.down_at[key] = now
+                if i in PANIC_COMBO:
+                    others = [max((t for (src, idx), t in self.down_at.items()
+                                   if idx == p and (src, idx) in self.owners), default=None)
+                              for p in PANIC_COMBO if p != i]
+                    if all(t is not None and now - t <= PANIC_WINDOW for t in others):
+                        self._panic_locked()
+                        return
                 self.counter += 1
                 self.held[name] = self.counter
                 self.presses[name] = self.counter     # kept after letting go
@@ -201,6 +209,7 @@ class Controls:
                     self.events.append(("panic", time.monotonic()))
             else:
                 name = self.owners.pop(key, None)
+                self.down_at.pop(key, None)
                 if name and name not in self.owners.values():
                     self.held.pop(name, None)
                     self.stamps[name] = time.perf_counter()
