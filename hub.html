@@ -1082,9 +1082,18 @@ function updateFromStatus(s) {   // called on every status poll
   const u = s.update;
   if (recalled() && !u) {         // back after the restart
     const from = recalled(); remember(null);
-    updDoneAt = Date.now();
-    showUpdate({step: "done", text: from === s.version ? `Still on v${s.version}` : `Now on v${s.version}. See Changelog for what's new.`});
-    setTimeout(() => { if (upd && upd.step === "done") showUpdate(null); }, 3000);
+    if (from !== s.version) {     // 4.27: reopen on the new version, so the new page shows too
+      try { sessionStorage.setItem("fxbox.updDone", from); } catch (e) {}
+      location.reload();
+      return;
+    }
+    showDone(from, s);
+    return;
+  }
+  const doneFrom = (() => { try { return sessionStorage.getItem("fxbox.updDone"); } catch (e) { return null; } })();
+  if (doneFrom) {                 // reopened after an update: say what it's on now
+    try { sessionStorage.removeItem("fxbox.updDone"); } catch (e) {}
+    showDone(doneFrom, s);
     return;
   }
   if (u && (updLocal || ["download", "check", "restart"].includes(u.step))) {
@@ -1093,6 +1102,11 @@ function updateFromStatus(s) {   // called on every status poll
     if (u.step === "uptodate" && updLocal) { updLocal = false; setTimeout(() => showUpdate(null), 2500); }
     if (u.step === "error") updLocal = false;
   }
+}
+function showDone(from, s) {
+    updDoneAt = Date.now();
+    showUpdate({step: "done", text: from === s.version ? `Still on v${s.version}` : `Now on v${s.version}. See Changelog for what's new.`});
+    setTimeout(() => { if (upd && upd.step === "done") showUpdate(null); }, 3000);
 }
 function updateLost() {          // the hub stopped answering: it's restarting
   if (upd && ["check", "restart"].includes(upd.step)) {

@@ -3,6 +3,12 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.27  (7 Dec 2026)  -  Update reopens fxbox for you
+-----------------------------------------------------------
+  - After Update, the fxbox window now reloads by itself on the new
+    version. No more holding Quit and reopening it from the desktop
+    icon to see what's new. If an update is rolled back, it stays as is.
+
 VERSION 4.26  (7 Dec 2026)  -  Drums start on time, Quit closes the window
 --------------------------------------------------------------------------
   - Fixed: rolls sounded like they start late, even with Link on.
