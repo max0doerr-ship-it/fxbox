@@ -332,6 +332,20 @@ def test_panic_only_together():
     assert not c2.panic_at and {"SNARE 1/32", "ECHO OUT"} <= set(c2.snapshot())
 
 
+def test_settings_migrate():
+    """4.14's saved defaults (pads + colours saved by Customize) become 4.15's drums."""
+    import hub
+    s = dict(hub.DEFAULTS, fx_pads=list(hub.OLD_DEFAULT_PADS), lights_done=6,
+             colours={"fx_rest": list(hub.OLD_DEFAULT_FX_REST), "stem_rest": ["#123456"] * 8})
+    s = hub.migrate(s)
+    assert s["fx_pads"] is None and s["lights_done"] is False and s["migrated"] == 15
+    assert s["colours"]["fx_rest"][4] != "#006e32" and s["colours"]["stem_rest"] == ["#123456"] * 8
+    mine = dict(hub.DEFAULTS, fx_pads=["ECHO"] * 8)
+    assert hub.migrate(mine)["fx_pads"] == ["ECHO"] * 8          # changed by hand: kept
+    s["fx_pads"] = list(hub.OLD_DEFAULT_PADS)
+    assert hub.migrate(s)["fx_pads"] == hub.OLD_DEFAULT_PADS      # only once
+
+
 def test_old_pads_carry_over():
     assert all(se.OLD_PADS[n] in se.ACTIONS for n in se.OLD_PADS)
     assert all(n in se.ACTIONS for n in se.PADS)

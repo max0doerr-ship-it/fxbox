@@ -3,6 +3,15 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.16  (7 Dec 2026)  -  Drum pads show up after updating
+-----------------------------------------------------------------
+  - Fixed: if you had ever pressed Save in Customize, fxbox kept the old
+    pads (ECHO, REVERB, ROLL, SNARE, loops) and old colours instead of
+    4.15's drum pads. Old defaults now switch to the drum layout and
+    colours by themselves (pads you picked by hand are kept). The LPD8
+    gets the new colours by itself: press PROGRAM + pad 1 to see them.
+
+
 VERSION 4.15  (7 Dec 2026)  -  RMX-style snare and kick
 -------------------------------------------------------
   - New drum pads, played like an RMX: SNARE 1/4, 1/8, 1/16, 1/32 and

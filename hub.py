@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.15"
+VERSION = "4.16"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -131,6 +131,7 @@ DEFAULTS = {
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
     "fx_knobs": None,        # the 8 knobs' jobs (None = fxbox's default: drum volume / speed)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
+    "migrated": 0,           # settings brought up to this version (15 = 4.15)
 }
 
 
@@ -143,6 +144,30 @@ def load_settings():
         pass
     except Exception as e:
         log.warning("settings.json unreadable, using defaults: %s", e)
+    return migrate(s)
+
+
+# 4.7-4.14's default effect pads and pad colours. Saving colours in
+# Customize also saved these, which kept 4.15's new drum layout away.
+OLD_DEFAULT_PADS = ["ECHO", "REVERB", "ROLL", "SNARE ROLL", "LOOP 1", "LOOP 2", "LOOP 4", "LOOP 8"]
+OLD_DEFAULT_FX_REST = ["#002878"] * 3 + ["#781e00"] + ["#006e32"] * 4
+
+
+def migrate(s):
+    """Settings that are just an older version's defaults become the new
+    defaults (once; anything changed by hand is kept)."""
+    if s.get("migrated", 0) >= 15:
+        return s
+    if s.get("fx_pads") == OLD_DEFAULT_PADS:
+        s["fx_pads"] = None
+        log.info("old default pads -> 4.15 drum pads")
+    cols = s.get("colours")
+    if isinstance(cols, dict) and [str(c).lower() for c in cols.get("fx_rest") or []] == OLD_DEFAULT_FX_REST:
+        import lpd8
+        cols["fx_rest"] = lpd8.default_colours()["fx_rest"]
+        s["lights_done"] = False          # sends the new colours to the LPD8
+        log.info("old default pad colours -> 4.15 drum colours")
+    s["migrated"] = 15
     return s
 
 
