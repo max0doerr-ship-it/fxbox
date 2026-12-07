@@ -57,6 +57,8 @@ GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can
 RATE_LOCK = 0.06                   # RATE knob: this close to the middle = x1, on the beat
 RATE_SETTLE = 0.3                  # s: RATE knob still this long -> snaps to an on-beat speed
 ON_BEAT = [0.5, 1.0, 2.0]          # the on-beat speeds it snaps to
+RIDE_HOLD = 0.4                    # s: a drum's VOLUME knob moved this recently = you're riding it,
+                                   # so a let-go drum keeps rolling (the roll-out starts when it stops)
 
 
 def snap_mult(m):
@@ -165,8 +167,8 @@ for _n, _b in LOOPS.items():
 KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level (picks the deck)"]
              for n in STEM_KNOBS}
 KNOB_HELP.update({
-    "SNARE VOLUME": ["Sampler slot 1", "snare volume"],
-    "KICK VOLUME": ["Sampler slot 2", "kick volume"],
+    "SNARE VOLUME": ["Sampler slot 1", "snare volume; keep turning it after you let go and the roll keeps going"],
+    "KICK VOLUME": ["Sampler slot 2", "kick volume; keep turning it after you let go and the roll keeps going"],
     "SNARE RATE": ["snare speed", "glides while you turn it, then snaps to x1/2, x1 or x2 on the beat"],
     "KICK RATE": ["kick speed", "glides while you turn it, then snaps to x1/2, x1 or x2 on the beat"],
     "SNARE ROLLOUT": ["snare roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
@@ -371,6 +373,7 @@ class Brain:
         self.drum_rate = {}              # drum -> beats between hits while it plays
         self.drum_free = {}              # drum -> True while RATE has it off the beat grid
         self.rate_seen = {}              # drum -> (RATE knob value, when it last moved)
+        self.vol_seen = {}               # drum -> (VOLUME knob value, when it last moved)
         self.rollout = {}                # drum -> (beat it was let go, roll-out beats)
         self.level_want = {}             # drum -> Sampler volume it should glide to (0..1)
         self.level_now = {}              # drum -> (volume now, last time it was sent)
@@ -532,6 +535,14 @@ class Brain:
         m = drum_mult(v)
         return m if now - seen[1] < RATE_SETTLE else snap_mult(m)
 
+    def _riding(self, drum, now):
+        """True while the drum's VOLUME knob is being turned."""
+        v = self.knob_value(drum + " VOLUME")
+        seen = self.vol_seen.get(drum)
+        if seen is None or seen[0] != v:
+            self.vol_seen[drum] = seen = (v, now if seen is not None else -1e9)
+        return now - seen[1] < RIDE_HOLD
+
     def _drums(self, now):
         """Drum pads: each drum plays on the beat grid of the newest pad held
         for it (1/4 = every beat ... 1/32 = every 1/8 beat)."""
@@ -548,12 +559,14 @@ class Brain:
         for drum in ("SNARE", "KICK"):
             vol = self.knob_value(drum + " VOLUME")
             mult = self._rate(drum, now)
+            riding = self._riding(drum, now)
             if drum not in newest:
                 if any(n in held and DRUM_PADS[n][0] == drum for n in DRUM_PADS):
                     continue                          # a pad still in its GRACE wait
+                riding = riding and drum in self.drum_rate
                 if drum in self.drum_last and drum not in self.rollout:   # just let go
                     length = pick(ROLLOUTS, self.knob_value(drum + " ROLLOUT"))
-                    if length > 0 and drum in self.drum_rate:
+                    if (length > 0 or riding) and drum in self.drum_rate:
                         self.rollout[drum] = (beat, length)
                     else:
                         self.drum_last.pop(drum, None)
@@ -561,13 +574,19 @@ class Brain:
                     self._level(drum, vol)
                     continue
                 b0, length = self.rollout[drum]
-                p = (beat - b0) / length
-                if p >= 1 or beat < b0 - 1:           # faded out (or the beat jumped)
-                    self.rollout.pop(drum)
-                    self.drum_last.pop(drum, None)
+                if riding:
+                    # you're riding the volume: keep rolling at the knob's
+                    # level, and the roll-out starts over once the knob stops
+                    self.rollout[drum] = (beat, length)
                     self._level(drum, vol)
-                    continue
-                self._level(drum, vol * rollout_gain(p))
+                else:
+                    p = (beat - b0) / length if length > 0 else 1.0
+                    if p >= 1 or beat < b0 - 1:           # faded out (or the beat jumped)
+                        self.rollout.pop(drum)
+                        self.drum_last.pop(drum, None)
+                        self._level(drum, vol)
+                        continue
+                    self._level(drum, vol * rollout_gain(p))
                 rate = self.drum_rate[drum]
             else:
                 self.rollout.pop(drum, None)          # pressed again: rolling, full volume

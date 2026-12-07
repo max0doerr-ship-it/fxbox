@@ -10,6 +10,7 @@ test fails, the update is undone and fxbox stays on the version that worked.
 Exit code 0 = all passed.
 """
 
+import math
 import os
 import sys
 import time
@@ -775,6 +776,31 @@ def test_pad_wakes_a_stopped_fxbox():
     h.wake_on_pad()
     time.sleep(0.05)
     assert started == [1]
+
+
+def test_drum_keeps_rolling_while_riding_volume():
+    """4.21: let go of a drum pad while turning its VOLUME knob: it keeps
+    rolling for as long as the knob moves, then the roll-out (or a dead
+    stop with ROLLOUT off) starts from there."""
+    for rollout, last_hit in ((0.0, (3.9, 4.6)), (0.6, (5.4, 6.6))):
+        c, b, out = brain(se.PADS)
+        c.knob(se.KNOB_NAMES.index("KICK ROLLOUT"), rollout)
+        b.clock.anchor = 100.0
+        k = se.KNOB_NAMES.index("KICK VOLUME")
+        hits, t = [], 100.0
+        while t < 100.0 + 5.0:                          # 10 beats at 120
+            beat = (t - 100.0) * 2
+            if beat < 1 and "KICK 1/4" not in c.snapshot() and not hits:
+                c.pad(se.PADS.index("KICK 1/4"), True, "lpd8"); c.stamps["KICK 1/4"] = t
+            if 1 <= beat and "KICK 1/4" in c.snapshot():
+                c.pad(se.PADS.index("KICK 1/4"), False, "lpd8")
+            if 0.9 <= beat < 4.0:                       # riding the volume up and down
+                c.knob(k, 0.5 + 0.3 * math.sin(beat * 3))
+            n = len(out); b.tick(t)
+            hits += [round(beat, 2) for m in out[n:] if m == ("note_on", 13, 51, 127)]
+            t += 0.002
+        assert hits[:4] == [0.0, 1.0, 2.0, 3.0], (rollout, hits)   # kept rolling while riding
+        assert last_hit[0] <= hits[-1] < last_hit[1], (rollout, hits)
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

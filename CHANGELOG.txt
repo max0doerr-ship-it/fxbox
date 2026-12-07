@@ -3,6 +3,15 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.21  (7 Dec 2026)  -  Ride the volume, the roll keeps going
+---------------------------------------------------------------------
+  - Let go of a snare or kick pad while you're turning its VOLUME knob
+    and the drum keeps rolling, at its speed, for as long as the knob
+    is moving. Ride it up and down by hand. Stop turning and the
+    roll-out starts from there (ROLLOUT knob; with ROLLOUT off it
+    stops on the next step).
+
+
 VERSION 4.20  (7 Dec 2026)  -  One live LPD8 view, connection lights
 ---------------------------------------------------------------------
   - One LPD8 view instead of the separate Decks and LPD8 panels. It
