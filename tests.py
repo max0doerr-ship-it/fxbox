@@ -815,7 +815,7 @@ def test_rate_knob_only_counts_when_moved():
     during the roll changes it; the next press is back to the pad's speed."""
     c, b, out = brain(se.PADS)
     k = se.KNOB_NAMES.index("SNARE RATE")
-    c.knob(k, 1.0)                                  # left at x2 from before
+    c.knob(k, 0.0)                                  # left all the way down from before
     c.knob(se.KNOB_NAMES.index("SNARE ROLLOUT"), 0.0)
     b.clock.anchor = 100.0
     hits, t = [], 100.0
@@ -825,7 +825,7 @@ def test_rate_knob_only_counts_when_moved():
         if beat < 4 and pad not in [i for (_, i) in c.owners]:
             c.pad(pad, True, "lpd8"); c.stamps["SNARE 1/4"] = t
         if 2.0 <= beat < 2.01:
-            c.knob(k, 0.99)                         # moved: now x2
+            c.knob(k, 0.5)                          # turned up by half: now x2 (4.24: relative)
         if 6 <= beat < 7 and pad in [i for (_, i) in c.owners]:
             c.pad(pad, False, "lpd8")               # let go
         if 8 <= beat and pad not in [i for (_, i) in c.owners] and not any(h >= 8 for h in hits):
@@ -885,6 +885,28 @@ def test_update_frees_tagged_samples():
         assert open(os.path.join(d, "samples", "before update", "k.wav"), "rb").read().endswith(b"serato tags")
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+def test_rate_knob_is_relative():
+    """4.24: RATE counts from where the knob sat when the roll started:
+    a knob left low still speeds the roll up when turned up a bit."""
+    c, b, out = brain(se.PADS)
+    k = se.KNOB_NAMES.index("SNARE RATE")
+    c.knob(k, 0.1)                                  # left way down
+    c.knob(se.KNOB_NAMES.index("SNARE ROLLOUT"), 0.0)
+    b.clock.anchor = 100.0
+    pad = se.PADS.index("SNARE 1/4")
+    c.pad(pad, True, "lpd8"); c.stamps["SNARE 1/4"] = 100.0
+    hits, t = [], 100.0
+    while t < 103.0:                                # 6 beats at 120
+        beat = (t - 100.0) * 2
+        if 1.0 <= beat < 1.01:
+            c.knob(k, 0.1 + 0.48)                   # turned UP by about half the knob
+        n = len(out); b.tick(t)
+        hits += [round(beat, 2) for m in out[n:] if m == ("note_on", 13, 50, 127)]
+        t += 0.002
+    late = [h for h in hits if h >= 3]
+    assert hits[:2] == [0.0, 1.0] and len(late) >= 5, hits    # faster (x2), not slower
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

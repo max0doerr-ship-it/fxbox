@@ -3,6 +3,16 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.24  (7 Dec 2026)  -  RATE follows the direction you turn
+--------------------------------------------------------------------
+  - RATE no longer cares where the knob sits. During a roll, turn it up
+    from wherever it is and the roll speeds up from the pad's own speed;
+    turn it down and it slows down. About half a turn either way is x2
+    or x1/2. It still glides while you turn, then snaps onto the beat.
+    (The LPD8's knobs stop at the ends, so if RATE is already all the
+    way up it can only go slower: leave it near the middle.)
+
+
 VERSION 4.23  (7 Dec 2026)  -  Update works after using the drum sounds
 -------------------------------------------------------------------------
   - Fixed: Update stopped with "files in the fxbox folder were changed".
