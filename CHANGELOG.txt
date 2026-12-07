@@ -3,6 +3,15 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.17  (7 Dec 2026)  -  Drum pads reach the Sampler
+------------------------------------------------------------
+  - Fixed: the drum pads did nothing. The Serato preset pointed them at
+    the wrong place; Serato's Sampler needs its own address. fxbox
+    installs the fixed preset by itself. In Serato: Setup > MIDI, pick
+    the fxbox preset and press Load once more.
+  - Don't press Stop: while fxbox is stopped no pad reaches Serato.
+
+
 VERSION 4.16  (7 Dec 2026)  -  Drum pads show up after updating
 -----------------------------------------------------------------
   - Fixed: if you had ever pressed Save in Customize, fxbox kept the old

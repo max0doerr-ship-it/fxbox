@@ -84,8 +84,9 @@ ROLL_LENS = [1/16, 1/8, 1/4, 1/2, 1.0]
 BUILD_LENS = fx.BUILD_LENS                  # 2, 4, 8 or 16 bars
 # The Serato preset's version (settings serato_mapped): the hub reinstalls it
 # by itself when this goes up. 2 = 4.7's loops and snare, 3 = 4.15's kick
-# and the Sampler volumes.
-PRESET_VERSION = 3
+# and the Sampler volumes, 4 = 4.17's fix: the Sampler is addressed as
+# deck_set "Sample Player", deck_id = slot (3 never reached the Sampler).
+PRESET_VERSION = 4
 CHANNELS = [13, 14]                         # 0-based: MIDI channels 14 and 15
 PORT_NAMES = ["fxbox", "loopmidi", "loopback a", "loopback"]   # loopMIDI, or Windows 11's built-in loopback (fxbox sends into A, Serato listens on B)
 

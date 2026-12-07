@@ -477,6 +477,9 @@ def test_serato_preset():
                 continue                  # Serato has no MIDI command for stem levels
             ev = "Control Change" if kind == "knob" else "Note On"
             assert (str(se.CHANNELS[deck] + 1), ev, str(num)) in seen, (deck, key)
+    for tag, slot in (("sample_player_slot_play", "1"), ("sample_player_slot_level", "1")):
+        el = [e for e in doc.getElementsByTagName(tag) if e.getAttribute("deck_id") == slot][0]
+        assert el.getAttribute("deck_set") == "Sample Player" and el.getAttribute("slot_id") == "0"
     stems = doc.getElementsByTagName("codfather_st")
     assert len(stems) == 16               # 8 buttons, each with a light
     # releases are Note On velocity 0, so Serato's Note On mappings see them

@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.16"
+VERSION = "4.17"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -524,7 +524,7 @@ class Hub:
                 if ok:
                     self.settings["serato_mapped"] = se.PRESET_VERSION
                     if had:
-                        self.say("ok", "fxbox updated its Serato preset (kick and drum volumes). "
+                        self.say("ok", "fxbox updated its Serato preset (drum pads fixed). "
                                        "In Serato: Setup > MIDI, pick fxbox and press Load once.",
                                  seconds=120)
             try:

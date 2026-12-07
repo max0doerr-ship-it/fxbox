@@ -35,7 +35,10 @@ LOOP_SLOTS = {"LOOP1": 5, "LOOP2": 6, "LOOP4": 7, "LOOP8": 8}
 
 
 def _cmd(name, deck, slot, translation, kind="click"):
-    attrs = f'deck_set="Default" deck_id="{deck}" slot_id="{slot}"'
+    # the Sampler is its own "deck set": deck_id is the Sampler slot (from a
+    # published, working Serato preset), slot_id is always 0
+    deck_set = "Sample Player" if name.startswith("sample_player") else "Default"
+    attrs = f'deck_set="{deck_set}" deck_id="{deck}" slot_id="{slot}"'
     return (f'    <userio event="{kind}">\n'
             f'      <{name} {attrs}>\n'
             f'        {translation}\n'
@@ -74,11 +77,11 @@ def entries():
                 out.append((ch, "Note On", num, "auto_loop_specific_length", deck,
                             LOOP_SLOTS[key], HOLD, False))
             elif key in SAMPLER_SLOTS:
-                out.append((ch, "Note On", num, "sample_player_slot_play", 0,
-                            SAMPLER_SLOTS[key], PRESS, False))
+                out.append((ch, "Note On", num, "sample_player_slot_play",
+                            SAMPLER_SLOTS[key], 0, PRESS, False))
             elif key.endswith(" LVL") and key[:-4] in SAMPLER_SLOTS:
-                out.append((ch, "Control Change", num, "sample_player_slot_level", 0,
-                            SAMPLER_SLOTS[key[:-4]], KNOB, False))
+                out.append((ch, "Control Change", num, "sample_player_slot_level",
+                            SAMPLER_SLOTS[key[:-4]], 0, KNOB, False))
             elif key == "CENSOR":
                 out.append((ch, "Note On", num, "censor", deck, 0, HOLD, False))
     return out
