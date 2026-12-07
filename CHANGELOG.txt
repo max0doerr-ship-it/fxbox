@@ -10,6 +10,10 @@ VERSION 4.21  (7 Dec 2026)  -  Ride the volume, the roll keeps going
     is moving. Ride it up and down by hand. Stop turning and the
     roll-out starts from there (ROLLOUT knob; with ROLLOUT off it
     stops on the next step).
+  - A drum pad always plays its own speed (1/4, 1/8 ...), wherever the
+    RATE knob was left. RATE only changes the roll once you move it
+    while that roll plays; the next pad press is back to the pad's own
+    speed. The RATE label shows "pad" until you move it.
 
 
 VERSION 4.20  (7 Dec 2026)  -  One live LPD8 view, connection lights

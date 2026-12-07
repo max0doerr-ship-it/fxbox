@@ -169,8 +169,8 @@ KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level 
 KNOB_HELP.update({
     "SNARE VOLUME": ["Sampler slot 1", "snare volume; keep turning it after you let go and the roll keeps going"],
     "KICK VOLUME": ["Sampler slot 2", "kick volume; keep turning it after you let go and the roll keeps going"],
-    "SNARE RATE": ["snare speed", "glides while you turn it, then snaps to x1/2, x1 or x2 on the beat"],
-    "KICK RATE": ["kick speed", "glides while you turn it, then snaps to x1/2, x1 or x2 on the beat"],
+    "SNARE RATE": ["snare speed", "a pad always starts at its own speed; turn RATE during the roll to change it (glides, then snaps to x1/2, x1 or x2 on the beat)"],
+    "KICK RATE": ["kick speed", "a pad always starts at its own speed; turn RATE during the roll to change it (glides, then snaps to x1/2, x1 or x2 on the beat)"],
     "SNARE ROLLOUT": ["snare roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
     "KICK ROLLOUT": ["kick roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
     "FX DECK": ["effects deck", "left = deck 1, right = deck 2"],
@@ -374,6 +374,7 @@ class Brain:
         self.drum_free = {}              # drum -> True while RATE has it off the beat grid
         self.rate_seen = {}              # drum -> (RATE knob value, when it last moved)
         self.vol_seen = {}               # drum -> (VOLUME knob value, when it last moved)
+        self.rate_press = {}             # drum -> (press counter, RATE value then, moved since?)
         self.rollout = {}                # drum -> (beat it was let go, roll-out beats)
         self.level_want = {}             # drum -> Sampler volume it should glide to (0..1)
         self.level_now = {}              # drum -> (volume now, last time it was sent)
@@ -590,7 +591,18 @@ class Brain:
                 rate = self.drum_rate[drum]
             else:
                 self.rollout.pop(drum, None)          # pressed again: rolling, full volume
-                name = newest[drum][1]
+                cnt, name = newest[drum]
+                # 4.21: a pad plays its own speed (1/4, 1/8 ...). The RATE knob
+                # only changes it once you move the knob during that roll; the
+                # next pad press is back to the pad's own speed
+                v = self.knob_value(drum + " RATE")
+                rp = self.rate_press.get(drum)
+                if rp is None or rp[0] != cnt:
+                    rp = self.rate_press[drum] = (cnt, v, False)
+                if not rp[2] and v != rp[1]:
+                    rp = self.rate_press[drum] = (cnt, rp[1], True)
+                if not rp[2]:
+                    mult = 1.0
                 rate = DRUM_PADS[name][1] / mult
                 self.drum_rate[drum] = rate
                 self.drum_free[drum] = mult not in ON_BEAT
@@ -799,6 +811,11 @@ class Brain:
             if name.endswith(" RATE"):
                 drum = name.split()[0]
                 m = self._rate(drum, time.perf_counter()) if drum in ("SNARE", "KICK") else drum_mult(v)
+                rp = self.rate_press.get(drum)
+                playing = any(n in self.c.held and DRUM_PADS[n][0] == drum for n in DRUM_PADS)
+                if playing and rp and not rp[2]:
+                    out.append("pad")            # playing the pad's own speed until RATE moves
+                    continue
                 out.append({0.5: "x1/2", 1.0: "x1", 2.0: "x2"}.get(m, f"x{m:.2f}"))
             elif name.endswith(" ROLLOUT"):
                 out.append(ROLLOUT_NAMES[ROLLOUTS.index(pick(ROLLOUTS, v))])

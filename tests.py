@@ -321,10 +321,10 @@ def test_drum_rollout_and_rate():
     assert lv[-1] == round(127 * 0.8) and min(lv) < 20, lv       # faded down, then back
     hits, _, _ = drum_hits([(0, "SNARE 1/4", True), (2, "SNARE 1/4", False)], 3,
                            knobs=[("SNARE RATE", 1.0), ("SNARE ROLLOUT", 0.0)])
-    assert hits["SNARE"] == [0.0, 0.5, 1.0, 1.5], hits          # x2
+    assert hits["SNARE"] == [0.0, 1.0], hits     # 4.21: the pad's own speed, RATE not touched
     hits, _, _ = drum_hits([(0, "SNARE 1/8", True), (2, "SNARE 1/8", False)], 3,
                            knobs=[("SNARE RATE", 0.0), ("SNARE ROLLOUT", 0.0)])
-    assert hits["SNARE"] == [0.0, 1.0], hits                     # x1/2
+    assert hits["SNARE"] == [0.0, 0.5, 1.0, 1.5], hits           # same: RATE wasn't moved
     # turning RATE glides (off the grid), then it snaps to an on-beat speed
     c, b, out = brain(se.PADS)
     for n, v in (("SNARE ROLLOUT", 0.0), ("SNARE RATE", 0.5)):
@@ -801,6 +801,34 @@ def test_drum_keeps_rolling_while_riding_volume():
             t += 0.002
         assert hits[:4] == [0.0, 1.0, 2.0, 3.0], (rollout, hits)   # kept rolling while riding
         assert last_hit[0] <= hits[-1] < last_hit[1], (rollout, hits)
+
+
+def test_rate_knob_only_counts_when_moved():
+    """4.21: a pad plays its own speed even with RATE turned; moving RATE
+    during the roll changes it; the next press is back to the pad's speed."""
+    c, b, out = brain(se.PADS)
+    k = se.KNOB_NAMES.index("SNARE RATE")
+    c.knob(k, 1.0)                                  # left at x2 from before
+    c.knob(se.KNOB_NAMES.index("SNARE ROLLOUT"), 0.0)
+    b.clock.anchor = 100.0
+    hits, t = [], 100.0
+    pad = se.PADS.index("SNARE 1/4")
+    while t < 100.0 + 6.0:                          # 12 beats at 120
+        beat = (t - 100.0) * 2
+        if beat < 4 and pad not in [i for (_, i) in c.owners]:
+            c.pad(pad, True, "lpd8"); c.stamps["SNARE 1/4"] = t
+        if 2.0 <= beat < 2.01:
+            c.knob(k, 0.99)                         # moved: now x2
+        if 6 <= beat < 7 and pad in [i for (_, i) in c.owners]:
+            c.pad(pad, False, "lpd8")               # let go
+        if 8 <= beat and pad not in [i for (_, i) in c.owners] and not any(h >= 8 for h in hits):
+            c.pad(pad, True, "lpd8"); c.stamps["SNARE 1/4"] = t   # new press
+        n = len(out); b.tick(t)
+        hits += [round(beat, 2) for m in out[n:] if m == ("note_on", 13, 50, 127)]
+        t += 0.002
+    first, second = [h for h in hits if h < 6], [h for h in hits if h >= 8]
+    assert first[:3] == [0.0, 1.0, 2.0] and 4.5 in first, hits          # x1, then x2 after the move
+    assert second[:3] == [8.0, 9.0, 10.0], hits                         # new press: the pad's speed again
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
