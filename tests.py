@@ -359,6 +359,7 @@ def test_volume_glides():
     i = se.KNOB_NAMES.index("SNARE VOLUME")
     c.knob(i, 1.0)
     c.pad(4, True, "lpd8")                      # play the snare once
+    c.stamps[se.PADS[4]] = 100.0                # on the test's clock (Windows' perf_counter is big)
     b.tick(100.0)
     c.pad(4, False, "lpd8")
     b.tick(100.001)
