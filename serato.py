@@ -52,15 +52,25 @@ GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can
 # Drums (RMX style): Serato's Sampler plays the snare (slot 1) or kick
 # (slot 2) on the beat at the speed of the pad you hold. Hold a slower pad,
 # slide to faster ones: that's the build-up, as long as you play it. The
-# newest pad held sets the speed; let go of all of them to stop.
-# Knobs: each one has a job, set in Customize. The default: K1 snare
-# volume, K2 kick volume, K8 = which deck the effect pads use.
+# newest pad held sets the speed. Let go and it rolls out: it keeps going
+# and fades away over the ROLLOUT knob's length (all the way left = stops dead).
+DRUM_MULTS = [0.5, 1, 2]           # RATE knob: half speed, as the pad says, double
+DRUM_MULT_NAMES = ["x1/2", "x1", "x2"]
+ROLLOUTS = [0, 1/2, 1, 2, 4]       # ROLLOUT knob, in beats
+ROLLOUT_NAMES = ["off", "1/2 beat", "1 beat", "2 beats", "1 bar"]
+LEVEL_GLIDE = 0.06                 # s: the Sampler volume glides to the knob this fast
+LEVEL_EVERY = 0.012                # s: at most one volume message this often
+# Knobs: each one has a job, set in Customize. The default: top row = snare
+# volume, rate, rollout; bottom row = kick volume, rate, rollout; K8 = which
+# deck the effect pads use.
 STEM_KNOBS = ["L VOCALS", "L MELODY", "L BASS", "L DRUMS",
               "R VOCALS", "R MELODY", "R BASS", "R DRUMS"]
-KNOB_ACTIONS = ["SNARE VOLUME", "KICK VOLUME", "FX DECK", "OFF"] + STEM_KNOBS
-KNOB_NAMES = ["SNARE VOLUME", "KICK VOLUME", "OFF", "OFF",
-              "OFF", "OFF", "OFF", "FX DECK"]
-KNOB_START = {"SNARE VOLUME": 0.8, "KICK VOLUME": 0.8, "FX DECK": 0.0, "OFF": 0.0}
+DRUM_KNOBS = [f"{d} {j}" for d in ("SNARE", "KICK") for j in ("VOLUME", "RATE", "ROLLOUT")]
+KNOB_ACTIONS = DRUM_KNOBS + ["FX DECK", "OFF"] + STEM_KNOBS
+KNOB_NAMES = ["SNARE VOLUME", "SNARE RATE", "SNARE ROLLOUT", "OFF",
+              "KICK VOLUME", "KICK RATE", "KICK ROLLOUT", "FX DECK"]
+KNOB_START = {"SNARE VOLUME": 0.8, "KICK VOLUME": 0.8, "SNARE RATE": 0.5, "KICK RATE": 0.5,
+              "SNARE ROLLOUT": 0.6, "KICK ROLLOUT": 0.6, "FX DECK": 0.0, "OFF": 0.0}
 KNOB_DEFAULTS = [KNOB_START.get(n, 1.0) for n in KNOB_NAMES]
 ROLL_LEN = 1/4          # ROLL pad length (beats)
 BUILD_LEN = 32          # BUILD: 8 bars, the usual house build
@@ -111,6 +121,10 @@ KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level 
 KNOB_HELP.update({
     "SNARE VOLUME": ["Sampler slot 1", "snare volume"],
     "KICK VOLUME": ["Sampler slot 2", "kick volume"],
+    "SNARE RATE": ["snare speed", "left = half speed, middle = as the pad says, right = double"],
+    "KICK RATE": ["kick speed", "left = half speed, middle = as the pad says, right = double"],
+    "SNARE ROLLOUT": ["snare roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
+    "KICK ROLLOUT": ["kick roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
     "FX DECK": ["effects deck", "left = deck 1, right = deck 2"],
     "OFF": ["", "not used"],
 })
@@ -306,6 +320,10 @@ class Brain:
         self.loop_seen = controls.counter   # presses before this don't count
         self.stem_back = []              # (pad, time): stem pads gone dark, waiting
         self.drum_last = {}              # drum -> beat of its last hit
+        self.drum_rate = {}              # drum -> beats between hits while it plays
+        self.rollout = {}                # drum -> (beat it was let go, roll-out beats)
+        self.level_want = {}             # drum -> Sampler volume it should glide to (0..1)
+        self.level_now = {}              # drum -> (volume now, last time it was sent)
 
     # ---- sending --------------------------------------------------------------
     def _emit(self, deck, key, on=True, value=None):
@@ -406,11 +424,35 @@ class Brain:
         return self.c.knobs[names.index(job)] if job in names else KNOB_START.get(job, 1.0)
 
     def _level(self, drum, v):
-        """Sampler slot level (0..1), sent only when it changes."""
-        v = int(round(127 * max(0.0, min(1.0, v))))
-        if self.cc.get((0, drum + " LVL")) != v:
-            self.cc[(0, drum + " LVL")] = v
-            self._emit(0, drum + " LVL", value=v)
+        """Where the Sampler slot's volume should be (0..1). _glide sends it."""
+        self.level_want[drum] = max(0.0, min(1.0, v))
+
+    def _glide(self, now):
+        """Moves each Sampler volume smoothly to where it should be, a little
+        each tick and at most one message every LEVEL_EVERY: a fast knob
+        turn never jumps the volume (that sounded choppy)."""
+        for drum, want in self.level_want.items():
+            cur, sent = self.level_now.get(drum, (None, 0.0))
+            if cur is None:
+                if drum not in self.drum_last:
+                    continue                     # not played yet: nothing to send
+                cur = want                       # the first one goes straight there
+            elif now - sent < LEVEL_EVERY:
+                continue
+            else:
+                step = (want - cur) * min(1.0, (now - sent) / LEVEL_GLIDE)
+                if abs(step) < 2 / 127:              # the tail of the glide: small steady steps
+                    step = math.copysign(min(abs(want - cur), 2 / 127), want - cur)
+                cur += step
+            v = int(round(127 * cur))
+            if self.cc.get((0, drum + " LVL")) != v:
+                self.cc[(0, drum + " LVL")] = v
+                self._emit(0, drum + " LVL", value=v)
+            self.level_now[drum] = (cur, now)
+
+    def gliding(self):
+        return any(d in self.level_now and abs(self.level_now[d][0] - w) > 0.5 / 127
+                   for d, w in self.level_want.items())
 
     def _hit(self, drum):
         for m in message_for(0, drum):
@@ -436,13 +478,35 @@ class Brain:
                 if d not in newest or cnt > newest[d][0]:
                     newest[d] = (cnt, name)
         for drum in ("SNARE", "KICK"):
+            vol = self.knob_value(drum + " VOLUME")
+            mult = pick(DRUM_MULTS, self.knob_value(drum + " RATE"))
             if drum not in newest:
-                if not any(n in held and DRUM_PADS[n][0] == drum for n in DRUM_PADS):
+                if any(n in held and DRUM_PADS[n][0] == drum for n in DRUM_PADS):
+                    continue                          # a pad still in its GRACE wait
+                if drum in self.drum_last and drum not in self.rollout:   # just let go
+                    length = pick(ROLLOUTS, self.knob_value(drum + " ROLLOUT"))
+                    if length > 0 and drum in self.drum_rate:
+                        self.rollout[drum] = (beat, length)
+                    else:
+                        self.drum_last.pop(drum, None)
+                if drum not in self.rollout:
+                    self._level(drum, vol)
+                    continue
+                b0, length = self.rollout[drum]
+                p = (beat - b0) / length
+                if p >= 1 or beat < b0 - 1:           # faded out (or the beat jumped)
+                    self.rollout.pop(drum)
                     self.drum_last.pop(drum, None)
-                continue
-            name = newest[drum][1]
-            rate = DRUM_PADS[name][1]
-            self._level(drum, self.knob_value(drum + " VOLUME"))
+                    self._level(drum, vol)
+                    continue
+                self._level(drum, vol * (1 - p) ** 1.5)
+                rate = self.drum_rate[drum]
+            else:
+                self.rollout.pop(drum, None)          # pressed again: rolling, full volume
+                name = newest[drum][1]
+                rate = DRUM_PADS[name][1] / mult
+                self.drum_rate[drum] = rate
+                self._level(drum, vol)
             grid = math.floor(beat / rate + 1e-6) * rate      # the grid point just passed
             last = self.drum_last.get(drum)
             if last is None:
@@ -460,7 +524,9 @@ class Brain:
                 self.drum_last[drum] = grid
                 continue
             self.drum_last[drum] = grid
+            self._glide(now)                          # the volume goes before the hit
             self._hit(drum)
+        self._glide(now)
 
     def want_stems(self, flips=()):
         """Stem pads (LPD8 program 2): each stem follows its pad's light."""
@@ -487,6 +553,8 @@ class Brain:
                 self.panic_seen = self.c.panic_at
                 self.latched.clear()
                 self.loop_latched = None
+                self.rollout.clear()                  # drums stop dead, no roll-out
+                self.drum_last.clear()
             k = self.c.knobs
             # the effect pads work on the deck you last touched (a stem knob
             # or stem pad), deck 1 to start with
@@ -589,8 +657,8 @@ class Brain:
     def busy(self):
         """Something is timed (BUILD's roll, ECHO OUT waiting for the beat)."""
         held = self.c.snapshot()
-        return bool(self.started) or bool(self.stem_back) or \
-            any(n in held for n in (*DRUM_PADS, *LOOPS))
+        return bool(self.started) or bool(self.stem_back) or bool(self.rollout) or \
+            self.gliding() or any(n in held for n in (*DRUM_PADS, *LOOPS))
 
     def run(self):
         """Ticks the moment a pad or knob changes (poke), and every 2 ms while
@@ -614,7 +682,11 @@ class Brain:
     def labels(self):
         out = []
         for name, v in zip(self.c.knob_names, self.c.knobs):
-            if name == "FX DECK":
+            if name.endswith(" RATE"):
+                out.append(DRUM_MULT_NAMES[DRUM_MULTS.index(pick(DRUM_MULTS, v))])
+            elif name.endswith(" ROLLOUT"):
+                out.append(ROLLOUT_NAMES[ROLLOUTS.index(pick(ROLLOUTS, v))])
+            elif name == "FX DECK":
                 out.append("deck 1" if v < 0.5 else "deck 2")
             elif name == "OFF":
                 out.append("")

@@ -3,6 +3,21 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.18  (7 Dec 2026)  -  Roll-out, rate knobs, smooth volume
+--------------------------------------------------------------------
+  - Roll-out: let go of a snare or kick pad and the drum keeps rolling
+    at its speed and fades away, like an RMX. The ROLLOUT knob sets how
+    long: off (stops dead), 1/2 beat, 1 beat, 2 beats or 1 bar. Hit a
+    drum pad again to pick it back up. PANIC still stops it dead.
+  - RATE knob next to each volume: left = half speed, middle = what the
+    pad says, right = double speed.
+  - Volume knobs glide now: turning one fast no longer makes the drums
+    choppy (fxbox moves Serato's Sampler volume in small smooth steps).
+  - New knob layout (change it in Customize):
+        K1 SNARE VOLUME   K2 SNARE RATE   K3 SNARE ROLLOUT   K4 free
+        K5 KICK VOLUME    K6 KICK RATE    K7 KICK ROLLOUT    K8 FX DECK
+
+
 VERSION 4.17  (7 Dec 2026)  -  Drum pads reach the Sampler
 ------------------------------------------------------------
   - Fixed: the drum pads did nothing. The Serato preset pointed them at

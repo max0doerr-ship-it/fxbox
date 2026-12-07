@@ -253,10 +253,12 @@ def test_loop_pads():
     assert not note("LOOP8") and not b.state, out
 
 
-def drum_hits(presses, until):
+def drum_hits(presses, until, knobs=(("SNARE ROLLOUT", 0.0), ("KICK ROLLOUT", 0.0))):
     """Press / let go drum pads at beat times (120 BPM, beats at 100.0,
     100.5 ...): presses = [(beat, pad, down)]. -> {drum: [beats of hits]}."""
     c, b, out = brain(se.PADS)
+    for name, v in knobs:
+        c.knob(se.KNOB_NAMES.index(name), v)
     b.clock.anchor = 100.0
     hits = {"SNARE": [], "KICK": []}
     notes = {se.TARGETS[d][1]: d for d in hits}
@@ -303,6 +305,52 @@ def test_drum_pads_rmx():
     # snare and kick together
     hits, _, _ = drum_hits([(0, "KICK 1/8", True), (0, "SNARE 1/4", True)], 2)
     assert hits["KICK"] == [0.0, 0.5, 1.0, 1.5] and hits["SNARE"] == [0.0, 1.0], hits
+
+
+def test_drum_rollout_and_rate():
+    """Let go: the drum keeps rolling at its speed and fades out over the
+    ROLLOUT knob (2 beats here). RATE doubles or halves the pad's speed.
+    PANIC stops a roll-out dead."""
+    hits, out, b = drum_hits([(0, "KICK 1/8", True), (1, "KICK 1/8", False)], 5,
+                             knobs=[("KICK ROLLOUT", 0.6)])
+    h = hits["KICK"]
+    assert h[:3] == [0.0, 0.5, 1.0] and 2.5 <= h[-1] < 3.0, h      # rolls out for 2 beats
+    lv = [m[3] for m in out if m[0] == "control_change" and m[2] == 51]
+    assert lv[-1] == round(127 * 0.8) and min(lv) < 20, lv       # faded down, then back
+    hits, _, _ = drum_hits([(0, "SNARE 1/4", True), (2, "SNARE 1/4", False)], 3,
+                           knobs=[("SNARE RATE", 1.0), ("SNARE ROLLOUT", 0.0)])
+    assert hits["SNARE"] == [0.0, 0.5, 1.0, 1.5], hits          # x2
+    hits, _, _ = drum_hits([(0, "SNARE 1/8", True), (2, "SNARE 1/8", False)], 3,
+                           knobs=[("SNARE RATE", 0.0), ("SNARE ROLLOUT", 0.0)])
+    assert hits["SNARE"] == [0.0, 1.0], hits                     # x1/2
+    # PANIC during a roll-out: no more hits
+    c, b, out = brain(se.PADS)
+    b.clock.anchor = 100.0
+    c.pad(0, True, "lpd8"); c.stamps["KICK 1/4"] = 100.0
+    b.tick(100.0); c.pad(0, False, "lpd8"); b.tick(100.01)
+    assert b.rollout
+    c.panic(); b.tick(100.02); out.clear()
+    for k in range(200):
+        b.tick(100.02 + k * 0.01)
+    assert not [m for m in out if m[2] == 51 and m[0] == "note_on"], out
+
+
+def test_volume_glides():
+    """A fast volume knob move glides: many small steps, never one jump."""
+    c, b, out = brain(se.PADS)
+    i = se.KNOB_NAMES.index("SNARE VOLUME")
+    c.knob(i, 1.0)
+    c.pad(4, True, "lpd8")                      # play the snare once
+    b.tick(100.0)
+    c.pad(4, False, "lpd8")
+    b.tick(100.001)
+    out.clear()
+    c.knob(i, 0.0)
+    for k in range(60):
+        b.tick(100.0 + k * 0.005)
+    lv = [m[3] for m in out if m[0] == "control_change" and m[2] == 50]
+    assert lv[-1] == 0 and len(lv) >= 5, lv
+    assert max(abs(x - y) for x, y in zip([127] + lv, lv)) < 40, lv
 
 
 def test_drum_volume_knobs():
@@ -355,7 +403,10 @@ def test_knob_labels():
     c, b, out = brain(se.PADS)
     c.knob(7, 0.9)
     lab = b.labels()
-    assert lab[0] == "80%" and lab[7] == "deck 2" and lab[4] == "", lab
+    assert lab[0] == "80%" and lab[7] == "deck 2" and lab[3] == "", lab
+    assert lab[1] == "x1" and lab[2] == "2 beats", lab
+    c.knob(1, 1.0); c.knob(2, 0.0)
+    assert b.labels()[1:3] == ["x2", "off"], b.labels()
 
 
 def test_serato_build_rolls_shrink():
