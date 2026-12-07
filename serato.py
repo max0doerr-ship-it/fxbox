@@ -57,6 +57,7 @@ GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can
 RATE_LOCK = 0.06                   # RATE knob: this close to the middle = x1, on the beat
 RATE_SETTLE = 0.3                  # s: RATE knob still this long -> snaps to an on-beat speed
 ON_BEAT = [0.5, 1.0, 2.0]          # the on-beat speeds it snaps to
+KNOB_JITTER = 2.5 / 127            # 4.25: knob changes this small are a hand resting on it, not a turn
 RIDE_HOLD = 0.4                    # s: a drum's VOLUME knob moved this recently = you're riding it,
                                    # so a let-go drum keeps rolling (the roll-out starts when it stops)
 
@@ -555,8 +556,9 @@ class Brain:
         """RATE knob: glides while it's turning, an on-beat speed once still."""
         v = self.rate_value(drum)
         seen = self.rate_seen.get(drum)
-        if seen is None or seen[0] != v:
+        if seen is None or abs(seen[0] - v) >= KNOB_JITTER:   # a flicker doesn't keep it gliding
             self.rate_seen[drum] = seen = (v, now if seen is not None else -1e9)
+        v = seen[0]
         m = drum_mult(v)
         return m if now - seen[1] < RATE_SETTLE else snap_mult(m)
 
@@ -584,7 +586,7 @@ class Brain:
         """True while the drum's VOLUME knob is being turned."""
         v = self.knob_value(drum + " VOLUME")
         seen = self.vol_seen.get(drum)
-        if seen is None or seen[0] != v:
+        if seen is None or abs(seen[0] - v) >= KNOB_JITTER:   # a real turn, not a flicker
             self.vol_seen[drum] = seen = (v, now if seen is not None else -1e9)
         return now - seen[1] < RIDE_HOLD
 
@@ -644,7 +646,7 @@ class Brain:
                 rp = self.rate_press.get(drum)
                 if rp is None or rp[0] != cnt:
                     rp = self.rate_press[drum] = (cnt, v, False)
-                if not rp[2] and v != rp[1]:
+                if not rp[2] and abs(v - rp[1]) >= KNOB_JITTER:   # really turned, not brushed
                     rp = self.rate_press[drum] = (cnt, rp[1], True)
                 mult = self._rate(drum, now) if rp[2] else 1.0
                 rate = DRUM_PADS[name][1] / mult
@@ -675,6 +677,11 @@ class Brain:
             elif grid <= last + 1e-6:
                 if last - grid > 4:                   # the beat jumped back (tempo / Link)
                     self.drum_last[drum] = grid
+                continue
+            elif grid - last < 0.5 * rate - 1e-6:
+                # back on the grid after RATE glided off it: a grid step this
+                # close to the last hit would flam, so skip it
+                self.drum_last[drum] = grid
                 continue
             elif beat - grid > 0.25 * rate + 1e-6:    # too late for this step: skip it
                 self.drum_last[drum] = grid

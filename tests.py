@@ -909,6 +909,29 @@ def test_rate_knob_is_relative():
     assert hits[:2] == [0.0, 1.0] and len(late) >= 5, hits    # faster (x2), not slower
 
 
+def test_knob_flicker_leaves_pads_alone():
+    """4.25: a knob flickering by a step (a hand resting on it) neither
+    changes a roll's speed nor keeps a let-go drum rolling."""
+    c, b, out = brain(se.PADS)
+    c.knob(se.KNOB_NAMES.index("KICK ROLLOUT"), 0.0)
+    kv, kr = se.KNOB_NAMES.index("KICK VOLUME"), se.KNOB_NAMES.index("KICK RATE")
+    b.clock.anchor = 100.0
+    pad = se.PADS.index("KICK 1/4")
+    c.pad(pad, True, "lpd8"); c.stamps["KICK 1/4"] = 100.0
+    hits, t, step = [], 100.0, 0
+    while t < 104.0:                                # 8 beats at 120
+        beat = (t - 100.0) * 2
+        step += 1
+        flick = (step // 20) % 2 / 127              # +-1 step, all the time
+        c.knob(kv, 0.8 + flick); c.knob(kr, 0.5 + flick)
+        if beat >= 2 and pad in [i for (_, i) in c.owners]:
+            c.pad(pad, False, "lpd8")
+        n = len(out); b.tick(t)
+        hits += [round(beat, 2) for m in out[n:] if m == ("note_on", 13, 51, 127)]
+        t += 0.002
+    assert hits == [0.0, 1.0, 2.0] or hits == [0.0, 1.0], hits     # on the beat, stops after letting go
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}
