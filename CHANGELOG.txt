@@ -3,6 +3,18 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.28  (7 Dec 2026)  -  RATE moves in locked steps
+---------------------------------------------------------
+  - The snare and kick RATE knobs no longer glide. They click between
+    locked speeds that always stay on the beat: x1/4, x1/2, x1 (the
+    pad's own speed), x2 and x4. On a 1/8 pad that's 1/2, 1/4, 1/8,
+    1/16 and 1/32 notes. Turn about a fifth of the way per step.
+  - Still relative: only the direction you turn from where the knob
+    sat counts, and a new pad press starts at its own speed again.
+  - Rolls stay between half notes and 1/64 notes, however far you turn.
+  - Fixed: pad 4 (KICK 1/32) could flam on its very first hit, because
+    of the short wait that keeps PANIC (pads 4 + 8) from firing a hit.
+
 VERSION 4.27  (7 Dec 2026)  -  Update reopens fxbox for you
 -----------------------------------------------------------
   - After Update, the fxbox window now reloads by itself on the new

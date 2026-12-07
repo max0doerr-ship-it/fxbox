@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.27"
+VERSION = "4.28"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 # UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the

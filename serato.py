@@ -56,7 +56,15 @@ GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can
 # and fades away over the ROLLOUT knob's length (all the way left = stops dead).
 RATE_LOCK = 0.06                   # RATE knob: this close to the middle = x1, on the beat
 RATE_SETTLE = 0.3                  # s: RATE knob still this long -> snaps to an on-beat speed
-ON_BEAT = [0.5, 1.0, 2.0]          # the on-beat speeds it snaps to
+ON_BEAT = [0.5, 1.0, 2.0]          # the on-beat speeds it snaps to (before 4.28)
+# 4.28: RATE moves in locked steps (Max: "locked intervals to sound
+# better"): x1/4, x1/2, x1, x2, x4 of the pad's speed, each a clean note
+# value, so the roll never leaves the beat. Turn about a fifth of the way
+# for each step; only the direction from where the knob sat counts (4.24).
+RATE_STEPS = [0.25, 0.5, 1.0, 2.0, 4.0]
+RATE_STEP = 0.2                    # knob travel per step
+FASTEST = 1 / 16                   # beats: never faster than this (1/64 notes)
+SLOWEST = 2.0                      # beats: never slower than this (half notes)
 KNOB_JITTER = 2.5 / 127            # 4.25: knob changes this small are a hand resting on it, not a turn
 LATE_HIT = 0.06     # 4.26: s; a press later than this after a step waits for the next step
 RIDE_HOLD = 0.4                    # s: a drum's VOLUME knob moved this recently = you're riding it,
@@ -69,14 +77,12 @@ def snap_mult(m):
 
 
 def drum_mult(v):
-    """RATE knob -> speed while you turn it: glides from x1/2 (left) through
-    x1 (middle) to x2 (right). Once the knob stops it snaps to the nearest
-    on-beat speed (snap_mult), so the drums always land back on the beat."""
-    d = v - 0.5
-    if abs(d) <= RATE_LOCK:
-        return 1.0
-    d -= math.copysign(RATE_LOCK, d)
-    return 2.0 ** (d / (0.5 - RATE_LOCK))
+    """RATE knob (0..1, 0.5 = the pad's own speed) -> a locked speed step:
+    x1/4, x1/2, x1, x2 or x4. The middle step is wider so a small brush
+    stays x1."""
+    i = int(round((v - 0.5) / RATE_STEP))
+    i = max(-2, min(2, i))
+    return RATE_STEPS[i + 2]
 
 ROLLOUTS = [0, 1/2, 1, 2, 4]       # ROLLOUT knob, in beats
 ROLLOUT_NAMES = ["off", "1/2 beat", "1 beat", "2 beats", "1 bar"]
@@ -561,14 +567,12 @@ class Brain:
         return max(0.0, min(1.0, 0.5 + v - rp[1]))
 
     def _rate(self, drum, now):
-        """RATE knob: glides while it's turning, an on-beat speed once still."""
+        """RATE knob -> a locked speed step (4.28: it no longer glides)."""
         v = self.rate_value(drum)
         seen = self.rate_seen.get(drum)
         if seen is None or abs(seen[0] - v) >= KNOB_JITTER:   # a flicker doesn't keep it gliding
             self.rate_seen[drum] = seen = (v, now if seen is not None else -1e9)
-        v = seen[0]
-        m = drum_mult(v)
-        return m if now - seen[1] < RATE_SETTLE else snap_mult(m)
+        return drum_mult(seen[0])          # 4.28: locked steps, no glide
 
     def _shift_key(self, deck, target):
         """Serato's key shift goes one semitone per press: press up / down
@@ -613,6 +617,7 @@ class Brain:
                 if d not in newest or cnt > newest[d][0]:
                     newest[d] = (cnt, name)
         for drum in ("SNARE", "KICK"):
+            switched = False
             vol = self.knob_value(drum + " VOLUME")
             mult = self._rate(drum, now)
             riding = self._riding(drum, now)
@@ -658,9 +663,13 @@ class Brain:
                 if not rp[2] and abs(v - rp[1]) >= KNOB_JITTER:   # really turned, not brushed
                     rp = self.rate_press[drum] = (cnt, rp[1], True)
                 mult = self._rate(drum, now) if rp[2] else 1.0
-                rate = DRUM_PADS[name][1] / mult
+                rate = min(SLOWEST, max(FASTEST, DRUM_PADS[name][1] / mult))
+                if self.drum_rate.get(drum, rate) != rate:
+                    # 4.28: RATE stepped: a step of the new speed that has
+                    # just gone by isn't played late, the next one is on time
+                    switched = True
                 self.drum_rate[drum] = rate
-                self.drum_free[drum] = mult not in ON_BEAT
+                self.drum_free[drum] = mult not in RATE_STEPS
                 self._level(drum, vol)
             grid = math.floor(beat / rate + 1e-6) * rate      # the grid point just passed
             last = self.drum_last.get(drum)
@@ -670,7 +679,9 @@ class Brain:
                 pressed = self.clock.bpm_beat(min(now, stamps.get(name, now)))[1]
                 # 4.26: at most LATE_HIT late (a quarter step of a 1/4 roll
                 # was ~110 ms: a clearly late first kick)
-                if pressed - grid > min(0.25 * rate, late_beats) + 1e-6:
+                # 4.28: and never closer than half a step to the next one
+                # (a 1/32 pad's PANIC wait made its first hit flam)
+                if pressed - grid > min(0.25 * rate, late_beats) + 1e-6 or beat - grid > 0.5 * rate:
                     self.drum_last[drum] = grid
                     continue
             elif self.drum_free.get(drum):
@@ -694,7 +705,8 @@ class Brain:
                 # close to the last hit would flam, so skip it
                 self.drum_last[drum] = grid
                 continue
-            elif beat - grid > min(0.25 * rate, late_beats) + 1e-6:   # too late for this step: skip it
+            elif beat - grid > (min(0.25 * rate, late_beats) if not switched
+                                else 0.003 * bpm / 60.0) + 1e-6:   # too late for this step: skip it
                 self.drum_last[drum] = grid
                 continue
             self.drum_last[drum] = grid
@@ -885,7 +897,7 @@ class Brain:
                 if playing and rp and not rp[2]:
                     out.append("pad")            # playing the pad's own speed until RATE moves
                     continue
-                out.append({0.5: "x1/2", 1.0: "x1", 2.0: "x2"}.get(m, f"x{m:.2f}"))
+                out.append({0.25: "x1/4", 0.5: "x1/2", 1.0: "x1", 2.0: "x2", 4.0: "x4"}.get(m, f"x{m:.2f}"))
             elif name.endswith(" ROLLOUT"):
                 out.append(ROLLOUT_NAMES[ROLLOUTS.index(pick(ROLLOUTS, v))])
             elif name == "FX DECK":

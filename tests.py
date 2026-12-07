@@ -325,7 +325,7 @@ def test_drum_rollout_and_rate():
     hits, _, _ = drum_hits([(0, "SNARE 1/8", True), (2, "SNARE 1/8", False)], 3,
                            knobs=[("SNARE RATE", 0.0), ("SNARE ROLLOUT", 0.0)])
     assert hits["SNARE"] == [0.0, 0.5, 1.0, 1.5], hits           # same: RATE wasn't moved
-    # turning RATE glides (off the grid), then it snaps to an on-beat speed
+    # 4.28: turning RATE steps between locked speeds, always on the grid
     c, b, out = brain(se.PADS)
     for n, v in (("SNARE ROLLOUT", 0.0), ("SNARE RATE", 0.5)):
         c.knob(se.KNOB_NAMES.index(n), v)
@@ -334,15 +334,14 @@ def test_drum_rollout_and_rate():
     hits, t = [], 100.0
     while t < 104.0:                                            # 8 beats at 120
         beat = (t - 100.0) * 2
-        if 1.0 <= beat < 1.6:                                   # turning the knob up to x1.4
-            c.knob(se.KNOB_NAMES.index("SNARE RATE"), 0.5 + (beat - 1.0) * 0.3)
+        if 1.0 <= beat < 1.6:                                   # turning the knob up one step
+            c.knob(se.KNOB_NAMES.index("SNARE RATE"), 0.5 + (beat - 1.0) * 0.4)
         n = len(out); b.tick(t)
         hits += [round(beat, 3) for m in out[n:] if m == ("note_on", 13, 50, 127)]
         t += 0.001
     late = [h for h in hits if h >= 4.0]
-    assert any(abs((h * 4) - round(h * 4)) > 0.03 for h in hits if 1.6 < h < 2.3), hits   # off-grid while gliding
-    assert late and all(abs(h * 2 - round(h * 2)) < 0.01 for h in late), hits           # back on the 1/8 grid
-    assert all(abs((y - x) - 0.5) < 0.01 for x, y in zip(late, late[1:])), late          # snapped to x1
+    assert all(abs(h * 4 - round(h * 4)) < 0.01 for h in hits), hits    # never off the grid
+    assert all(abs((y - x) - 0.25) < 0.01 for x, y in zip(late, late[1:])), late   # one step up: x2 = 1/16
     # PANIC during a roll-out: no more hits
     c, b, out = brain(se.PADS)
     b.clock.anchor = 100.0
@@ -434,11 +433,11 @@ def test_knob_labels():
     assert lab[0] == "80%" and lab[3] == "deck 2" and lab[7] == "original", lab
     assert lab[1] == "x1" and lab[2] == "2 beats", lab
     c.knob(1, 1.0); c.knob(2, 0.0)
-    assert b.labels()[1:3] == ["x2", "off"], b.labels()
+    assert b.labels()[1:3] == ["x4", "off"], b.labels()
     c.knob(1, 0.7)
-    assert b.labels()[1].startswith("x1.")                    # turning: gliding
-    assert se.snap_mult(1.3) == 1.0 and se.snap_mult(1.5) == 2.0 and se.snap_mult(0.7) == 0.5
-    assert se.drum_mult(0.0) == 0.5 and se.drum_mult(0.52) == 1.0 and 1 < se.drum_mult(0.7) < 2
+    assert b.labels()[1] == "x2", b.labels()                  # 4.28: locked steps
+    assert [se.drum_mult(v) for v in (0.0, 0.25, 0.45, 0.5, 0.55, 0.75, 1.0)] == \
+        [0.25, 0.5, 1.0, 1.0, 1.0, 2.0, 4.0]
 
 
 def test_serato_build_rolls_shrink():
@@ -956,7 +955,8 @@ def test_no_double_hits_when_turning_rate():
                     hits += [beat for m in out[n:] if m == ("note_on", 13, 50, 127)]
                     t += 0.002
                 gaps = [y - x for x, y in zip(hits, hits[1:])]
-                assert min(gaps) > 0.45 * step_len / 2, (pad_name, target, start, hits)
+                assert min(gaps) > 0.9 * step_len / 4, (pad_name, target, start, hits)
+                assert all(abs(h * 8 - round(h * 8)) < 0.03 for h in hits), hits   # 4.28: on the grid
 
 
 def test_quit_closes_only_fxbox_windows():
