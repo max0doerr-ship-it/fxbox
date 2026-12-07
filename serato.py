@@ -54,8 +54,26 @@ GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can
 # slide to faster ones: that's the build-up, as long as you play it. The
 # newest pad held sets the speed. Let go and it rolls out: it keeps going
 # and fades away over the ROLLOUT knob's length (all the way left = stops dead).
-DRUM_MULTS = [0.5, 1, 2]           # RATE knob: half speed, as the pad says, double
-DRUM_MULT_NAMES = ["x1/2", "x1", "x2"]
+RATE_LOCK = 0.06                   # RATE knob: this close to the middle = x1, on the beat
+RATE_SETTLE = 0.3                  # s: RATE knob still this long -> snaps to an on-beat speed
+ON_BEAT = [0.5, 1.0, 2.0]          # the on-beat speeds it snaps to
+
+
+def snap_mult(m):
+    """The on-beat speed nearest to m (x1/2, x1 or x2)."""
+    return min(ON_BEAT, key=lambda x: abs(math.log2(m / x)))
+
+
+def drum_mult(v):
+    """RATE knob -> speed while you turn it: glides from x1/2 (left) through
+    x1 (middle) to x2 (right). Once the knob stops it snaps to the nearest
+    on-beat speed (snap_mult), so the drums always land back on the beat."""
+    d = v - 0.5
+    if abs(d) <= RATE_LOCK:
+        return 1.0
+    d -= math.copysign(RATE_LOCK, d)
+    return 2.0 ** (d / (0.5 - RATE_LOCK))
+
 ROLLOUTS = [0, 1/2, 1, 2, 4]       # ROLLOUT knob, in beats
 ROLLOUT_NAMES = ["off", "1/2 beat", "1 beat", "2 beats", "1 bar"]
 LEVEL_GLIDE = 0.06                 # s: the Sampler volume glides to the knob this fast
@@ -121,8 +139,8 @@ KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level 
 KNOB_HELP.update({
     "SNARE VOLUME": ["Sampler slot 1", "snare volume"],
     "KICK VOLUME": ["Sampler slot 2", "kick volume"],
-    "SNARE RATE": ["snare speed", "left = half speed, middle = as the pad says, right = double"],
-    "KICK RATE": ["kick speed", "left = half speed, middle = as the pad says, right = double"],
+    "SNARE RATE": ["snare speed", "glides while you turn it, then snaps to x1/2, x1 or x2 on the beat"],
+    "KICK RATE": ["kick speed", "glides while you turn it, then snaps to x1/2, x1 or x2 on the beat"],
     "SNARE ROLLOUT": ["snare roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
     "KICK ROLLOUT": ["kick roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
     "FX DECK": ["effects deck", "left = deck 1, right = deck 2"],
@@ -321,6 +339,8 @@ class Brain:
         self.stem_back = []              # (pad, time): stem pads gone dark, waiting
         self.drum_last = {}              # drum -> beat of its last hit
         self.drum_rate = {}              # drum -> beats between hits while it plays
+        self.drum_free = {}              # drum -> True while RATE has it off the beat grid
+        self.rate_seen = {}              # drum -> (RATE knob value, when it last moved)
         self.rollout = {}                # drum -> (beat it was let go, roll-out beats)
         self.level_want = {}             # drum -> Sampler volume it should glide to (0..1)
         self.level_now = {}              # drum -> (volume now, last time it was sent)
@@ -464,6 +484,15 @@ class Brain:
         names = self.c.pad_names
         return GRACE if name in names and names.index(name) in fx.PANIC_COMBO else 0.0
 
+    def _rate(self, drum, now):
+        """RATE knob: glides while it's turning, an on-beat speed once still."""
+        v = self.knob_value(drum + " RATE")
+        seen = self.rate_seen.get(drum)
+        if seen is None or seen[0] != v:
+            self.rate_seen[drum] = seen = (v, now if seen is not None else -1e9)
+        m = drum_mult(v)
+        return m if now - seen[1] < RATE_SETTLE else snap_mult(m)
+
     def _drums(self, now):
         """Drum pads: each drum plays on the beat grid of the newest pad held
         for it (1/4 = every beat ... 1/32 = every 1/8 beat)."""
@@ -479,7 +508,7 @@ class Brain:
                     newest[d] = (cnt, name)
         for drum in ("SNARE", "KICK"):
             vol = self.knob_value(drum + " VOLUME")
-            mult = pick(DRUM_MULTS, self.knob_value(drum + " RATE"))
+            mult = self._rate(drum, now)
             if drum not in newest:
                 if any(n in held and DRUM_PADS[n][0] == drum for n in DRUM_PADS):
                     continue                          # a pad still in its GRACE wait
@@ -506,6 +535,7 @@ class Brain:
                 name = newest[drum][1]
                 rate = DRUM_PADS[name][1] / mult
                 self.drum_rate[drum] = rate
+                self.drum_free[drum] = mult not in ON_BEAT
                 self._level(drum, vol)
             grid = math.floor(beat / rate + 1e-6) * rate      # the grid point just passed
             last = self.drum_last.get(drum)
@@ -516,6 +546,18 @@ class Brain:
                 if pressed - grid > 0.25 * rate + 1e-6:
                     self.drum_last[drum] = grid
                     continue
+            elif self.drum_free.get(drum):
+                # RATE off the middle: the next hit is one (gliding) step after the last
+                nxt = last + rate
+                if beat < nxt - 1e-6 and nxt - beat < 4:
+                    continue
+                if beat - nxt > 0.25 * rate or nxt - beat >= 4:   # far behind / beat jumped
+                    self.drum_last[drum] = beat
+                    continue
+                self.drum_last[drum] = nxt
+                self._glide(now)
+                self._hit(drum)
+                continue
             elif grid <= last + 1e-6:
                 if last - grid > 4:                   # the beat jumped back (tempo / Link)
                     self.drum_last[drum] = grid
@@ -657,7 +699,9 @@ class Brain:
     def busy(self):
         """Something is timed (BUILD's roll, ECHO OUT waiting for the beat)."""
         held = self.c.snapshot()
-        return bool(self.started) or bool(self.stem_back) or bool(self.rollout) or \
+        now = time.perf_counter()
+        settling = any(now - t < RATE_SETTLE + 0.05 for _, t in self.rate_seen.values())
+        return bool(self.started) or bool(self.stem_back) or bool(self.rollout) or settling or \
             self.gliding() or any(n in held for n in (*DRUM_PADS, *LOOPS))
 
     def run(self):
@@ -683,7 +727,9 @@ class Brain:
         out = []
         for name, v in zip(self.c.knob_names, self.c.knobs):
             if name.endswith(" RATE"):
-                out.append(DRUM_MULT_NAMES[DRUM_MULTS.index(pick(DRUM_MULTS, v))])
+                drum = name.split()[0]
+                m = self._rate(drum, time.perf_counter()) if drum in ("SNARE", "KICK") else drum_mult(v)
+                out.append({0.5: "x1/2", 1.0: "x1", 2.0: "x2"}.get(m, f"x{m:.2f}"))
             elif name.endswith(" ROLLOUT"):
                 out.append(ROLLOUT_NAMES[ROLLOUTS.index(pick(ROLLOUTS, v))])
             elif name == "FX DECK":

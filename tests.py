@@ -323,6 +323,24 @@ def test_drum_rollout_and_rate():
     hits, _, _ = drum_hits([(0, "SNARE 1/8", True), (2, "SNARE 1/8", False)], 3,
                            knobs=[("SNARE RATE", 0.0), ("SNARE ROLLOUT", 0.0)])
     assert hits["SNARE"] == [0.0, 1.0], hits                     # x1/2
+    # turning RATE glides (off the grid), then it snaps to an on-beat speed
+    c, b, out = brain(se.PADS)
+    for n, v in (("SNARE ROLLOUT", 0.0), ("SNARE RATE", 0.5)):
+        c.knob(se.KNOB_NAMES.index(n), v)
+    b.clock.anchor = 100.0
+    c.pad(5, True, "lpd8"); c.stamps["SNARE 1/8"] = 100.0      # 1/8 = every 0.5 beat
+    hits, t = [], 100.0
+    while t < 104.0:                                            # 8 beats at 120
+        beat = (t - 100.0) * 2
+        if 1.0 <= beat < 1.6:                                   # turning the knob up to x1.4
+            c.knob(se.KNOB_NAMES.index("SNARE RATE"), 0.5 + (beat - 1.0) * 0.3)
+        n = len(out); b.tick(t)
+        hits += [round(beat, 3) for m in out[n:] if m == ("note_on", 13, 50, 127)]
+        t += 0.001
+    late = [h for h in hits if h >= 4.0]
+    assert any(abs((h * 4) - round(h * 4)) > 0.03 for h in hits if 1.6 < h < 2.3), hits   # off-grid while gliding
+    assert late and all(abs(h * 2 - round(h * 2)) < 0.01 for h in late), hits           # back on the 1/8 grid
+    assert all(abs((y - x) - 0.5) < 0.01 for x, y in zip(late, late[1:])), late          # snapped to x1
     # PANIC during a roll-out: no more hits
     c, b, out = brain(se.PADS)
     b.clock.anchor = 100.0
@@ -407,6 +425,10 @@ def test_knob_labels():
     assert lab[1] == "x1" and lab[2] == "2 beats", lab
     c.knob(1, 1.0); c.knob(2, 0.0)
     assert b.labels()[1:3] == ["x2", "off"], b.labels()
+    c.knob(1, 0.7)
+    assert b.labels()[1].startswith("x1.")                    # turning: gliding
+    assert se.snap_mult(1.3) == 1.0 and se.snap_mult(1.5) == 2.0 and se.snap_mult(0.7) == 0.5
+    assert se.drum_mult(0.0) == 0.5 and se.drum_mult(0.52) == 1.0 and 1 < se.drum_mult(0.7) < 2
 
 
 def test_serato_build_rolls_shrink():

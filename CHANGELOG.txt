@@ -9,8 +9,10 @@ VERSION 4.18  (7 Dec 2026)  -  Roll-out, rate knobs, smooth volume
     at its speed and fades away, like an RMX. The ROLLOUT knob sets how
     long: off (stops dead), 1/2 beat, 1 beat, 2 beats or 1 bar. Hit a
     drum pad again to pick it back up. PANIC still stops it dead.
-  - RATE knob next to each volume: left = half speed, middle = what the
-    pad says, right = double speed.
+  - RATE knob next to each volume: glides smoothly while you turn it
+    (left = half speed, middle = what the pad says, right = double),
+    then a moment after you let go of the knob it snaps to the nearest
+    on-beat speed (x1/2, x1 or x2) and the drum lands back on the beat.
   - Volume knobs glide now: turning one fast no longer makes the drums
     choppy (fxbox moves Serato's Sampler volume in small smooth steps).
   - New knob layout (change it in Customize):
