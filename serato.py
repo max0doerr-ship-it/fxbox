@@ -92,6 +92,34 @@ KNOB_START = {"SNARE VOLUME": 0.8, "KICK VOLUME": 0.8, "SNARE RATE": 0.5, "KICK 
 KNOB_DEFAULTS = [KNOB_START.get(n, 1.0) for n in KNOB_NAMES]
 ROLL_LEN = 1/4          # ROLL pad length (beats)
 BUILD_LEN = 32          # BUILD: 8 bars, the usual house build
+# BUILD's roll steps down on bar lines, counted from the beat it started on:
+# 4 bars of 1 beat, 2 bars of 1/2, 1 bar of 1/4, then 2 beats of 1/8 and the
+# last 2 beats at 1/16 (beat in the build -> roll length)
+BUILD_STEPS = [(0, 1.0), (16, 1/2), (24, 1/4), (28, 1/8), (30, 1/16)]
+
+
+def build_roll(beats):
+    """BUILD's roll length after this many beats (on the beat, never mid-beat)."""
+    L = 1.0
+    for at, length in BUILD_STEPS:
+        if beats >= at * BUILD_LEN / 32 - 1e-6:
+            L = length
+    return L
+
+
+def build_depth(p):
+    """BUILD's riser amount (0..1) at progress p (0..1): a little straight
+    away, then it climbs faster and faster into the drop, like a real riser
+    (a straight line sounded flat, then too loud too early)."""
+    p = max(0.0, min(1.0, p))
+    return 0.05 + 0.95 * p ** 2.2
+
+
+def rollout_gain(p):
+    """Roll-out fade (0..1) at progress p: holds near full, then dies away
+    smoothly (an S-curve sounds like a hand on a fader, not a step down)."""
+    p = max(0.0, min(1.0, p))
+    return 0.5 * (1 + math.cos(math.pi * p))
 
 STEMS = ["VOCALS", "MELODY", "BASS", "DRUMS"]
 
@@ -327,6 +355,8 @@ class Brain:
         self.knob_last = list(controls.knobs)
         self.deck = 0
         self.errors = 0
+        self.fails = 0                   # ticks failed in a row (0 = all well)
+        self.last_error = None           # (time, text) of the last tick that failed
         self.bpm, self.beat = clock.manual_bpm, 0.0
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -374,6 +404,13 @@ class Brain:
                 t0 = min(now, stamps.get(name, now))
                 if name == "ECHO OUT":
                     t0 = self.clock.next_beat(t0)
+                elif name == "BUILD":
+                    # count the build from the beat (a touch late counts as
+                    # on it), so its roll steps land on bar lines
+                    bpm0, b0 = self.clock.bpm_beat(t0)
+                    frac = b0 - math.floor(b0)
+                    if frac < 0.25:
+                        t0 -= frac * 60.0 / bpm0
                 self.started[name] = (cnt, t0)
 
         on, ccs = set(), {}
@@ -388,9 +425,9 @@ class Brain:
             beats = max(0.0, now - self.started["BUILD"][1]) * bpm / 60.0
             p = min(1.0, beats / BUILD_LEN)
             on.add("FX3")
-            ccs["FX3D"] = int(round(127 * p))
+            ccs["FX3D"] = int(round(127 * build_depth(p)))
             if roll is None or held["BUILD"] > roll[0]:
-                roll = (held["BUILD"], fx.build_roll_len(p))
+                roll = (held["BUILD"], build_roll(beats))
         if roll:
             on.add(f"ROLL{ROLL_LENS.index(roll[1])}")
         if "REVERSE" in held:
@@ -403,6 +440,8 @@ class Brain:
         if "ECHO OUT" in held and now >= self.started["ECHO OUT"][1]:
             out |= set(STEMS)
         on |= {"STEM " + s for s in out}
+        if "BUILD" not in held and self.cc.get((self.deck, "FX3D")):
+            ccs["FX3D"] = 0          # the riser back down, so the next build starts quiet
         return {(self.deck, key) for key in on} | self._loop_on(now), ccs
 
     def _loop_on(self, now):
@@ -528,7 +567,7 @@ class Brain:
                     self.drum_last.pop(drum, None)
                     self._level(drum, vol)
                     continue
-                self._level(drum, vol * (1 - p) ** 1.5)
+                self._level(drum, vol * rollout_gain(p))
                 rate = self.drum_rate[drum]
             else:
                 self.rollout.pop(drum, None)          # pressed again: rolling, full volume
@@ -627,13 +666,15 @@ class Brain:
             for dk in sorted(self.state):
                 if dk not in on:
                     self._set(dk[0], dk[1], False)
-            for dk in sorted(on):
-                if dk not in self.state:
-                    self._set(dk[0], dk[1], True)
+            # amounts before switching on: BUILD's riser starts quiet instead
+            # of blasting at the last build's full amount for a moment
             for key, v in ccs.items():
                 if self.cc.get((deck, key)) != v:
                     self.cc[(deck, key)] = v
                     self._emit(deck, key, value=v)
+            for dk in sorted(on):
+                if dk not in self.state:
+                    self._set(dk[0], dk[1], True)
             # stem level knobs go straight through to Serato when turned
             for i in range(8):
                 fwd = knob_forward(names[i])
@@ -713,10 +754,20 @@ class Brain:
                 self.wake.clear()
                 try:
                     self.tick()
-                except Exception:
+                    self.fails = 0
+                except Exception as e:
+                    # never let one bad moment stop the pads: log it (each
+                    # new kind of error once), carry on, and tell the hub
                     self.errors += 1
-                    if self.errors == 1:
-                        import traceback
+                    self.fails = getattr(self, "fails", 0) + 1
+                    self.last_error = (time.time(), f"{type(e).__name__}: {e}")
+                    import traceback
+                    where = traceback.extract_tb(e.__traceback__)[-1]
+                    sig = (type(e).__name__, where.lineno)
+                    seen = getattr(self, "seen_errors", set())
+                    self.seen_errors = seen
+                    if sig not in seen and len(seen) < 20:
+                        seen.add(sig)
                         fx_log(traceback.format_exc())
                     self.stop.wait(0.05)
         threading.Thread(target=loop, daemon=True, name="serato-brain").start()

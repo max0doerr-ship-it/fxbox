@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.18"
+VERSION = "4.19"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
@@ -57,7 +57,14 @@ NEEDED = {"numpy": "numpy", "scipy": "scipy", "sounddevice": "sounddevice",
 
 def missing_packages():
     import importlib.util
-    return [pip for mod, pip in NEEDED.items() if importlib.util.find_spec(mod) is None]
+    out = []
+    for mod, pip in NEEDED.items():
+        try:
+            if importlib.util.find_spec(mod) is None:
+                out.append(pip)
+        except (ImportError, ValueError):       # a broken install counts as missing
+            out.append(pip)
+    return out
 
 
 def install_requirements(why):
@@ -135,6 +142,9 @@ DEFAULTS = {
 }
 
 
+_SKIP = object()          # a setting that's out of range: left as it was
+
+
 def load_settings():
     s = dict(DEFAULTS)
     try:
@@ -171,11 +181,25 @@ def migrate(s):
     return s
 
 
+_save_lock = threading.Lock()
+
+
 def save_settings(s):
-    tmp = SETTINGS_PATH + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(s, f, indent=2)
-    os.replace(tmp, SETTINGS_PATH)
+    """Write settings.json safely: one writer at a time, through a temp file,
+    and a few tries if Windows (antivirus, OneDrive) holds the file a moment."""
+    with _save_lock:
+        tmp = SETTINGS_PATH + ".tmp"
+        data = json.dumps(s, indent=2)
+        for attempt in range(5):
+            try:
+                with open(tmp, "w") as f:
+                    f.write(data)
+                os.replace(tmp, SETTINGS_PATH)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.1 * (attempt + 1))
 
 
 # --------------------------------------------------------------------------
@@ -199,8 +223,17 @@ class Midi:
         # 4.10: the LPD8 program picks the screen (1 = effects, 2 = stems) on
         # a pad hit; NOTE / CC don't matter. Program 1 releases never switch
         # (fast playing), but on program 2 a light going off is a hit too.
+        try:
+            self._message(source, kind, note, velocity, control, value, program)
+        except Exception:
+            # a bad message must never break the LPD8's connection
+            log.error("MIDI in (%s %s): %s", source, kind, traceback.format_exc())
+
+    def _message(self, source, kind, note, velocity, control, value, program):
         mode = fx.pad_mode(kind, note=note, control=control, program=program)
         pressed = (kind == "note_on" and velocity > 0) or (kind == "control_change" and value > 0)
+        if mode and pressed:
+            self.hub.wake_on_pad()
         if mode == "note" and pressed:
             self.hub.set_layout("fx")
         elif mode == "cc":
@@ -318,6 +351,19 @@ class Hub:
                     self.start()
             except Exception:
                 log.error("watchdog: %s", traceback.format_exc())
+
+    def updating(self):
+        return bool(self.upd and self.upd["step"] in ("download", "check", "restart"))
+
+    def wake_on_pad(self):
+        """A pad was hit while fxbox was stopped: the person is playing, so
+        start again by itself (stopping by mistake left the pads dead twice).
+        Not while an update is restarting fxbox."""
+        if self.want_running or self.updating():
+            return
+        log.info("pad hit while stopped: starting again by itself")
+        self.say("ok", "fxbox was stopped, so your pad started it again.", seconds=20)
+        threading.Thread(target=self.start, daemon=True, name="wake").start()
 
     def fx_pads(self):
         p = self.settings.get("fx_pads")
@@ -591,10 +637,17 @@ class Hub:
         return True
 
     def _start_link(self):
+        """Serato Link. If it can't start, try again at most every 30 s (the
+        watchdog calls start() every second while the cable is missing) and
+        only write it in the log once."""
         if self.settings["link"] and self.link is None:
+            if time.time() - getattr(self, "_link_tried", 0) < 30:
+                return
+            self._link_tried = time.time()
             lk = fx.LinkClock(fx.DEFAULT_BPM)
             self.link = lk if lk.ok else None
-            if not lk.ok:
+            if not lk.ok and getattr(self, "_link_err", None) != str(lk.error):
+                self._link_err = str(lk.error)
                 log.warning("Link unavailable: %s", lk.error)
 
     # ---- start / stop -------------------------------------------------------
@@ -674,6 +727,7 @@ class Hub:
             "layout": self.settings.get("layout", "fx"),
             "vertical": bool(self.settings.get("vertical")),
             "update": self.upd,
+            "update_available": self.update_available,
             "serato_port": self.serato_seen,
             "cable": {"driver": self.cable_driver, "installing": self.cable_installing},
             "panic_at": self.controls.panic_at, "panic_text": fx.PANIC_TEXT,
@@ -696,9 +750,9 @@ class Hub:
         """Plain one-line messages for the status area at the top of the hub.
         Empty list = all good."""
         out = []
-        if not self.want_running and not (self.upd and self.upd["step"] in ("download", "check", "restart")):
-            out.append({"level": "warn", "text": "fxbox is stopped, so the pads don't reach Serato. "
-                        "Press Start."})
+        if not self.want_running and not self.updating():
+            out.append({"level": "error", "text": "fxbox is stopped, so the pads don't reach Serato. "
+                        "Press Start, or just hit a pad and it starts by itself."})
         if self.cable_installing:
             out.append({"level": "info", "text": "Installing the MIDI cable… click Yes if "
                         "Windows asks for permission (about a minute)."})
@@ -711,7 +765,8 @@ class Hub:
                         "text": "Lost the MIDI link to Serato – reconnecting by itself "
                                 "(is loopMIDI still running?)"})
         if self.midi.error:
-            out.append({"level": "warn", "text": self.midi.error})
+            if not self.error or self.midi.error not in self.error:
+                out.append({"level": "warn", "text": self.midi.error})
         elif not self.midi.ports:
             out.append({"level": "warn",
                         "text": "LPD8 not found – plug it in (it connects by itself)"})
@@ -727,6 +782,10 @@ class Hub:
                 out.append({"level": "warn",
                             "text": "Serato BPM not detected – click Link at the top left of "
                                     "Serato, or use TAP / type the BPM (BUILD and ECHO OUT use it)"})
+        b = self.brain
+        if b is not None and b.last_error and time.time() - b.last_error[0] < 10:
+            out.append({"level": "error", "text": "Something went wrong inside fxbox, it keeps "
+                        "going by itself. If pads act strange, press Error log and tell Claude."})
         if self.update_failed:
             out.append({"level": "warn", "text": self.update_failed})
         if self.update_available:
@@ -742,6 +801,22 @@ class Hub:
                 "held": list(self.controls.snapshot()), "armed": None,
                 "knobs": list(self.controls.knobs), "level": 0, "active": [],
                 "labels": [""] * 8}
+
+    @staticmethod
+    def _clean(k, v):
+        """One setting from the page, checked: the clean value, or _SKIP."""
+        if k == "sync_nudge":
+            return int(max(-80, min(80, int(float(v)))))
+        if k == "tempo":
+            return v if v in ("auto", "manual") else _SKIP
+        if k == "manual_bpm":
+            v = round(float(v), 1)
+            return v if 50 <= v <= 220 else _SKIP
+        if k in ("serato_port", "midi_name"):
+            return str(v)
+        if k == "keep_stems":
+            return bool(v)
+        return v
 
     def update_settings(self, new):
         changed_port = False
@@ -788,25 +863,22 @@ class Hub:
                 with self.lock:
                     c = self.controls
                     with c.lock:
-                        new = self.fx_knobs()
-                        for i, n in enumerate(new):
+                        jobs = self.fx_knobs()
+                        for i, n in enumerate(jobs):
                             if n != c.knob_names[i]:      # a new job starts at its own value
                                 c.knobs[i] = se.KNOB_START.get(n, 1.0)
-                        c.knob_names = new
+                        c.knob_names = jobs
                 continue
             if k == "colours":
                 import lpd8
                 v = None if v is None else lpd8.clean_colours(v)
-            if k == "sync_nudge":
-                v = int(max(-80, min(80, int(v))))
-            if k == "tempo" and v not in ("auto", "manual"):
+            try:
+                v = self._clean(k, v)
+            except (TypeError, ValueError):
+                log.warning("ignored a bad %s setting: %r", k, v)
                 continue
-            if k == "manual_bpm":
-                v = round(float(v), 1)
-                if not 50 <= v <= 220:
-                    continue
-            if k == "serato_port":
-                v = str(v)
+            if v is _SKIP:
+                continue
             if self.settings.get(k) != v:
                 self.settings[k] = v
                 if k in ("sync_nudge", "tempo", "manual_bpm"):
@@ -1461,7 +1533,11 @@ def main():
     # fxbox only sends MIDI (no sound card to grab), so it starts by itself
     # and connects as soon as the MIDI cable is there
     hub.start()
-    threading.Thread(target=check_for_update, args=(hub,), daemon=True).start()
+    def keep_checking():                      # at start, then every 30 minutes
+        while not done.is_set():
+            check_for_update(hub)
+            done.wait(1800)
+    threading.Thread(target=keep_checking, daemon=True, name="update-check").start()
     try:
         while not done.is_set():
             done.wait(0.5)

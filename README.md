@@ -22,7 +22,7 @@ The **status line** at the top of the hub tells you in plain words if anything n
 
 From the hub you:
 
-- press **Start** / **Stop**
+- see that fxbox is **LIVE** (top right). To stop it, **hold** that button for a second; a click alone does nothing, so you can't stop it by accident. If it's ever stopped, hitting any LPD8 pad starts it again by itself
 - pick the **mode**: **Serato's FX** (the LPD8 drives Serato, the default) or **fxbox (demo)** (fxbox's own sound)
 - set up Serato with one ready-made preset (**Install** in Setup)
 - see **tempo**, whether it's **following Serato** over Link, whether the **LPD8 is connected**, CPU and audio glitches

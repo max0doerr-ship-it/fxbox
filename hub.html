@@ -29,6 +29,7 @@
     padding: 14px 0 12px; background: linear-gradient(var(--bg) 80%, rgba(12,13,16,0)); }
   .brand { display: flex; align-items: center; gap: 10px; }
   .brand svg { width: 30px; height: 30px; display: block; }
+  .logo { font-weight: 800; letter-spacing: .14em; font-size: 15px; } .logo span { color: var(--red); }
   .ver { color: var(--faint); font-size: 11px; font-weight: 600; border: 1px solid var(--edge2); border-radius: 20px; padding: 1px 8px; }
   .spacer { flex: 1; }
   .state { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--dim); }
@@ -288,6 +289,32 @@
   .ovbox { animation: rise .4s cubic-bezier(.2,.8,.3,1); }
   @keyframes fadein { from { opacity: 0; } }
 
+  /* ---- 4.19: hold-to-stop, toast, stopped state, finished setup ---- */
+  .btn.live { position: relative; overflow: hidden; background: rgba(61,220,132,.08); border-color: rgba(61,220,132,.45);
+    color: var(--green); display: inline-flex; flex-direction: column; justify-content: center; line-height: 1.05; min-width: 132px; }
+  .btn.live b { font-size: 14px; letter-spacing: .14em; display: flex; align-items: center; gap: 7px; justify-content: center; position: relative; z-index: 1; }
+  .btn.live b::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green);
+    animation: breathe 2s ease-in-out infinite; }
+  .btn.live small { font-size: 10px; font-weight: 600; color: var(--dim); letter-spacing: .04em; position: relative; z-index: 1; }
+  .btn.live:hover { background: rgba(61,220,132,.12); box-shadow: none; }
+  .btn.live::after, #quit::after { content: ""; position: absolute; inset: 0; background: var(--red); transform: scaleX(0); transform-origin: left; opacity: .9; }
+  .btn.live.holding::after, #quit.holding::after { transform: scaleX(1); transition: transform var(--hold, 1s) linear; }
+  .btn.live.holding b, .btn.live.holding small { color: #fff; }
+  #quit { position: relative; overflow: hidden; } #quit span { position: relative; z-index: 1; }
+  #power.go { animation: wantstart 1.6s ease-in-out infinite; }
+  @keyframes wantstart { 50% { box-shadow: 0 0 0 7px rgba(61,220,132,.18); } }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 12px); background: #23262c; border: 1px solid var(--edge2);
+    color: var(--text); font-weight: 600; font-size: 13px; padding: 10px 18px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+    opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; z-index: 30; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  body.stopped #decksCard, body.stopped #testCard { opacity: .55; filter: saturate(.4); transition: opacity .3s, filter .3s; }
+  #seratoCard.done:not(.open) .checks, #seratoCard.done:not(.open) details.how { display: none; }
+  #setupToggle { margin-left: auto; }
+  #seratoCard.done:not(.open) h2 { margin: 0; }
+  #update.ready { background: var(--blue); border-color: var(--blue); color: #04101c; }
+  .ver.new { color: var(--blue); border-color: rgba(74,168,255,.5); }
+  .dside { white-space: nowrap; }
+
   /* ---- customize ---- */
   .czbox { width: 100%; max-width: 760px; max-height: calc(100vh - 32px); overflow: auto; background: var(--card); border: 1px solid var(--edge2);
     border-radius: 16px; padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.5); animation: rise .4s cubic-bezier(.2,.8,.3,1); }
@@ -334,6 +361,7 @@
 </head>
 <body>
 <div class="flash" id="flash">PANIC · ALL EFFECTS OFF</div>
+<div class="toast" id="toast" role="status"></div>
 <div class="ov hidden" id="ov" role="dialog" aria-live="polite">
   <div class="ovbox">
     <div class="pads8" id="ovPads"></div>
@@ -407,6 +435,14 @@
           <div class="tknobs" id="tknobs"></div>
         </div>
       </section>
+
+      <section class="card">
+        <h2>fxbox</h2>
+        <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="showLog">Changelog</button>
+          <button class="btn" id="showErr">Error log</button><button class="btn" id="quit" title="Hold to close fxbox fully"><span>Quit</span></button></div>
+        <div class="note" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.
+          To stop or quit, hold the button for a second (so a stray click can't cut your pads). Stopped by mistake? Just hit a pad: fxbox starts again by itself.</div>
+      </section>
     </div>
 
     <div class="col">
@@ -427,7 +463,7 @@
       </section>
 
       <section class="card" id="seratoCard">
-        <h2>Setup <small id="setupSub"></small></h2>
+        <h2>Setup <small id="setupSub"></small><button class="btn sm ghost hidden" id="setupToggle">Show</button></h2>
         <div class="checks">
           <div class="chk" id="ckCable"><span class="ic"></span><div><div class="t">MIDI cable to Serato</div><div class="d"></div></div>
             <div class="a"><button class="btn sm go hidden" id="installCable">Install</button></div></div>
@@ -454,12 +490,7 @@
         </details>
       </section>
 
-      <section class="card">
-        <h2>fxbox</h2>
-        <div class="links"><button class="btn" id="update">Update</button><button class="btn" id="showLog">Changelog</button>
-          <button class="btn" id="showErr">Error log</button><button class="btn" id="quit">Quit</button></div>
-        <div class="note" style="margin-top:12px">You can close this window. fxbox keeps running in the background while Serato is in front. Open it again from the <b>fxbox</b> icon.</div>
-      </section>
+
     </div>
 
     <section class="card hidden" id="textCard" style="grid-column: 1 / -1">
@@ -538,7 +569,7 @@ function setVertical(v) {
   document.querySelectorAll(".deck").forEach(row => {
     const d = +row.dataset.d;
     setText(row.querySelector(".dside"), VERT ? (d ? "RIGHT COLUMN" : "LEFT COLUMN")
-                                              : (d ? "RIGHT · BOTTOM ROW" : "LEFT · TOP ROW"));
+                                              : (d ? "BOTTOM ROW" : "TOP ROW"));
     row.querySelectorAll(".stem").forEach((el, j) => {
       const k = stemKnob(d, el.dataset.st);
       setText(el.querySelector(".pad"), `pad ${phys(d ? j : j + 4) + 1}` + (k >= 0 ? ` · K${phys(k) + 1}` : ""));
@@ -555,8 +586,8 @@ function renderDecks(s) {
     const here = s.running && s.layout === "fx" && (s.deck || 1) === d + 1;
     const tag = row.querySelector(".fxtag");
     tag.classList.toggle("here", here);
-    setText(tag, here ? "effects on this deck" : `effects: hit a deck ${d + 1} stem pad`);
-    tag.classList.toggle("hidden", !s.running || s.layout !== "fx");
+    setText(tag, "effects on this deck");
+    tag.classList.toggle("hidden", !here);
     const fo = row.querySelector(".fxon"), ftxt = (fxOn[d] || []).join(" · ");
     if (fo.dataset.t !== ftxt) { fo.dataset.t = ftxt;
       fo.innerHTML = (fxOn[d] || []).map(x => `<span>${esc(x)}</span>`).join(" · "); }
@@ -598,9 +629,17 @@ function render() {
   const s = S;
   setText($("ver"), "v" + s.version);
   $("dot").className = "dot " + (s.running ? "on" : s.error ? "err" : "");
-  setText($("stateText"), s.running ? "Driving Serato" : s.error ? "Stopped (see below)" : "Stopped");
-  setText($("power"), s.running ? "Stop" : "Start");
-  $("power").className = "btn big " + (s.running ? "stop" : "go");
+  setText($("stateText"), s.running ? "Driving Serato" : s.want_running ? "Reconnecting…" : s.error ? "Stopped (see below)" : "Stopped");
+  const live = s.running || s.want_running;
+  if ($("power").dataset.live !== String(live)) {
+    $("power").dataset.live = String(live);
+    $("power").innerHTML = live ? "<b>LIVE</b><small>hold to stop</small>" : "Start";
+  }
+  $("power").className = "btn big " + (live ? "live" : "go") + ($("power").classList.contains("holding") ? " holding" : "");
+  document.body.classList.toggle("stopped", !live);
+  $("update").classList.toggle("ready", !!s.update_available);
+  setText($("update"), s.update_available ? "Update ready" : "Update");
+  $("update").title = s.update_available ? "New: " + s.update_available : "Check GitHub for a newer fxbox";
   const probs = [...(s.problems || [])];
   if (updMsg) probs.push(updMsg);
   showStatus(probs);
@@ -655,8 +694,11 @@ function render() {
     setText($("preset"), mapped ? "Again" : "Install");
     $("preset").classList.toggle("go", !mapped);
     check("ckLink", manual || linked, manual ? "using your BPM" : linked ? "Serato Link is on" : "click Link at the top left of Serato", false);
-    const done = ["ckCable", "ckLpd", "ckMap"].every(id => $(id).classList.contains("ok"));
-    setText($("setupSub"), done ? "ready to play" : "a few things left");
+    const done = ["ckCable", "ckLpd", "ckMap", "ckLights"].every(id => $(id).classList.contains("ok"));
+    setText($("setupSub"), done ? "all done, ready to play" : "a few things left");
+    $("seratoCard").classList.toggle("done", done);
+    $("setupToggle").classList.toggle("hidden", !done);
+    setText($("setupToggle"), $("seratoCard").classList.contains("open") ? "Hide" : "Show");
     if (!s.settings.serato_mapped && !$("how").dataset.touched) $("how").open = true;
   }
 
@@ -690,7 +732,26 @@ async function act(path, body = {}) {
   try { S = await api(path, body); render(); } finally { busy = false; $("power").disabled = false; }
 }
 
-$("power").onclick = () => act(S && S.running ? "/api/stop" : "/api/start");
+// Stop and Quit need a 1 s hold: a stray click left the pads dead twice
+let toastT = 0;
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("show");
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("show"), 2200); }
+function holdToConfirm(el, ms, armed, done, hint) {
+  let t = null, fired = false;
+  el.style.setProperty("--hold", ms + "ms");
+  el.addEventListener("pointerdown", e => {
+    if (!armed() || e.button > 0) return;
+    fired = false; el.setPointerCapture?.(e.pointerId); el.classList.add("holding");
+    t = setTimeout(() => { t = null; fired = true; el.classList.remove("holding"); done(); }, ms);
+  });
+  const let_go = () => { if (t) { clearTimeout(t); t = null; el.classList.remove("holding"); toast(hint); } };
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, let_go);
+  el.addEventListener("keydown", e => { if (armed() && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toast(hint); } });
+  return () => { const f = fired; fired = false; return f; };
+}
+const isLive = () => !!(S && (S.running || S.want_running));
+const powerHeld = holdToConfirm($("power"), 1000, isLive, () => act("/api/stop"), "Hold to stop fxbox");
+$("power").onclick = () => { if (powerHeld()) return; if (!isLive()) act("/api/start"); };
 $("installCable").onclick = () => act("/api/install_cable");
 $("lights").onclick = () => act("/api/lpd8_lights");
 
@@ -950,10 +1011,11 @@ $("update").onclick = async () => {
 };
 $("ovClose").onclick = () => showUpdate(null);
 if (recalled()) showUpdate({step: "restart", text: "Restarting fxbox on the new version"});
-$("quit").onclick = async () => {
+holdToConfirm($("quit"), 1200, () => true, async () => {
   await fetch("/api/quit", {method: "POST", body: "{}"}).catch(() => {});
   document.body.innerHTML = '<div class="wrap"><h2>fxbox is closed.</h2><p style="color:#8a8f99">Start it again from the fxbox icon on your desktop.</p></div>';
-};
+}, "Hold Quit to close fxbox fully");
+$("setupToggle").onclick = () => { $("seratoCard").classList.toggle("open"); render(); };
 poll();
 </script>
 </body>

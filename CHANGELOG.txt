@@ -3,6 +3,52 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.19  (7 Dec 2026)  -  Finished-product polish
+------------------------------------------------------
+  Can't be left stopped by accident any more
+  - The big red Stop button is gone. Top right now shows a green LIVE
+    button: hold it for a second to stop (a click does nothing). Quit
+    works the same way.
+  - Stopped by mistake anyway? Hit any LPD8 pad and fxbox starts again
+    by itself (it says so at the top). The "stopped" warning is red now,
+    and the decks and LPD8 panels go grey while stopped.
+
+  Better sounding build-ups and roll-outs
+  - BUILD's riser now starts low and climbs faster and faster into the
+    drop, like a real riser (it used to rise in a straight line, which
+    got loud too early).
+  - BUILD's roll now steps down exactly on bar lines, counted from the
+    beat you pressed it on: 4 bars of 1 beat, 2 bars of 1/2, 1 bar of
+    1/4, then 1/8 and the last 2 beats at 1/16. Before, the steps could
+    land in the middle of a beat.
+  - Fixed: a second BUILD blasted the riser at full for a split second
+    before starting from the bottom. The riser now goes back down when
+    you let go, and starts quiet every time.
+  - Drum roll-out fades like a hand on a fader: it holds for a moment,
+    then dies away smoothly (it used to drop off straight away).
+
+  Steadier under the hood
+  - If something goes wrong inside fxbox, it keeps going and says so at
+    the top, instead of quietly stopping the pads. Each new kind of
+    error is written to the Error log once.
+  - A bad message from the LPD8 can't break its connection any more.
+  - Settings are saved safely even when Windows or OneDrive holds the
+    file for a moment, and odd values from the page are ignored.
+  - When Serato Link can't start, fxbox no longer fills the log with
+    the same warning every second (it retries every 30 s quietly).
+  - fxbox looks for updates every 30 minutes while it runs (not only at
+    start). When one is ready, the Update button turns blue and says
+    "Update ready".
+  - Fixed: a broken Python package could stop the hub from opening.
+
+  Look and feel
+  - Setup folds itself away once everything is done ("all done, ready
+    to play", press Show to see it again).
+  - Tidier deck panel (only the deck the effect pads are on is marked),
+    the FXBOX logo in its colours, and the app buttons sit under the
+    LPD8 so the page is balanced.
+
+
 VERSION 4.18  (7 Dec 2026)  -  Roll-out, rate knobs, smooth volume
 --------------------------------------------------------------------
   - Roll-out: let go of a snare or kick pad and the drum keeps rolling

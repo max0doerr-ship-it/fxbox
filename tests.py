@@ -652,7 +652,8 @@ def test_fast_playing():
     c = fx.Controls(se.PADS, se.KNOB_NAMES, se.KNOB_DEFAULTS)
     b = se.Brain(c, [].append, se.Clock(), layout="fx")
     m = hub.Midi.__new__(hub.Midi)
-    m.hub = types.SimpleNamespace(controls=c, brain=b, set_layout=lays.append)
+    m.hub = types.SimpleNamespace(controls=c, brain=b, set_layout=lays.append,
+                                  wake_on_pad=lambda: None)
     m.log = collections.deque(maxlen=40)
     for notes in (fx.PADS, fx.PAD_CCS):
         for k in range(200):
@@ -693,6 +694,86 @@ def test_midi_cable():
     assert midicable.encode(("note_on", 13, 30, 127)) == [0x9D, 30, 127]
     assert midicable.encode(("note_off", 14, 0, 0)) == [0x8E, 0, 0]
     assert midicable.encode(("control_change", 13, 12, 64)) == [0xBD, 12, 64]
+
+
+def test_build_sweep_sounds_right():
+    """4.19: BUILD's roll steps land on bar lines from the beat it started on,
+    the riser climbs slowly then fast, and a second build starts quiet (its
+    amount is set before the FX switches on, never the last build's 127)."""
+    assert [se.build_roll(b) for b in (0, 15.9, 16, 24, 28, 30, 31.9)] == \
+        [1.0, 1.0, 1/2, 1/4, 1/8, 1/16, 1/16]
+    assert se.build_depth(0) < 0.1 and se.build_depth(0.5) < 0.3 and se.build_depth(1) == 1.0
+    assert all(se.build_depth(a) < se.build_depth(a + 0.1) for a in (0, 0.3, 0.6, 0.85))
+    assert se.rollout_gain(0) == 1.0 and se.rollout_gain(1) < 1e-9 and se.rollout_gain(0.2) > 0.85
+    c, b, out = brain()
+    b.clock.anchor = 50000.0                      # beats every 0.5 s from here (Windows-sized clock)
+    c.pad(5, True, "lpd8")
+    c.stamps["BUILD"] = 50000.05                  # a touch after a beat: counts as on it
+    b.tick(50000.05)
+    assert b.started["BUILD"][1] == 50000.0, b.started
+    b.tick(50000.0 + 8.0)                         # 16 beats in: exactly the bar line
+    assert (0, "ROLL3") in b.state, b.state       # 1/2 beat roll
+    b.tick(50000.0 + 17.0)
+    assert b.cc[(0, "FX3D")] == 127
+    c.pad(5, False, "lpd8")
+    out.clear()
+    b.tick(50000.0 + 17.5)
+    assert (0, "FX3") not in b.state and b.cc[(0, "FX3D")] == 0, out   # riser back down
+    c.pad(5, True, "lpd8")
+    c.stamps["BUILD"] = 50000.0 + 18.0
+    out.clear()
+    b.tick(50000.0 + 18.0)
+    fx3_on = out.index(("note_on", 13, 2, 127))
+    depth = [m for m in out if m[0] == "control_change" and m[2] == 2]
+    assert not depth or out.index(depth[0]) < fx3_on, out
+    assert b.cc[(0, "FX3D")] < 20
+
+
+def test_brain_survives_errors():
+    """A tick that fails is logged once and fxbox keeps going."""
+    c, b, out = brain()
+    calls = []
+
+    def bad(now=None):
+        calls.append(1)
+        raise ValueError("boom")
+    b.tick = bad
+    b.run()
+    time.sleep(0.3)
+    b.stop.set()
+    assert len(calls) >= 2 and b.last_error and "boom" in b.last_error[1] and b.fails >= 2
+
+
+def test_hub_settings_are_checked():
+    """Bad values from the page are ignored, never a crash."""
+    import hub
+    try:
+        hub.Hub._clean("manual_bpm", "abc")
+        raise AssertionError("bad BPM accepted")
+    except ValueError:
+        pass
+    assert hub.Hub._clean("manual_bpm", 400) is hub._SKIP
+    assert hub.Hub._clean("sync_nudge", "200") == 80
+    assert hub.Hub._clean("tempo", "fast") is hub._SKIP
+    assert hub.missing_packages() is not None
+
+
+def test_pad_wakes_a_stopped_fxbox():
+    """4.19: hitting a pad while fxbox is stopped starts it again (not while updating)."""
+    import hub
+    h = hub.Hub.__new__(hub.Hub)
+    started = []
+    h.want_running, h.upd, h.cable_msg = False, None, None
+    h.start = lambda: started.append(1)
+    h.wake_on_pad()
+    time.sleep(0.05)
+    assert started == [1] and "started it again" in h.cable_msg["text"]
+    h.upd = {"step": "check"}
+    h.wake_on_pad()
+    h.want_running, h.upd = True, None
+    h.wake_on_pad()
+    time.sleep(0.05)
+    assert started == [1]
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
