@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.21"
+VERSION = "4.22"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 # UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the
@@ -587,7 +587,7 @@ class Hub:
                 if ok:
                     self.settings["serato_mapped"] = se.PRESET_VERSION
                     if had:
-                        self.say("ok", "fxbox updated its Serato preset (drum pads fixed). "
+                        self.say("ok", "fxbox updated its Serato preset (new: KEY knob). "
                                        "In Serato: Setup > MIDI, pick fxbox and press Load once.",
                                  seconds=120)
             try:

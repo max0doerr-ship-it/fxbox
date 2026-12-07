@@ -16,6 +16,7 @@ save a preset). Command names come from Serato DJ Pro 5.1's command list:
   auto_loop_specific_length        an auto loop of one length
   sample_player_slot_play          play a Sampler slot
   sample_player_slot_level         a Sampler slot's level (volume)
+  key_shift                        the deck's key, a semitone Up / Down
 Serato 5.1 has no MIDI command for stem levels, so the knobs aren't mapped.
 """
 
@@ -82,6 +83,10 @@ def entries():
             elif key.endswith(" LVL") and key[:-4] in SAMPLER_SLOTS:
                 out.append((ch, "Control Change", num, "sample_player_slot_level",
                             SAMPLER_SLOTS[key[:-4]], 0, KNOB, False))
+            elif key in ("KEY UP", "KEY DOWN"):     # from a published Serato 3.1 preset
+                way = "Up" if key == "KEY UP" else "Down"
+                out.append((ch, "Note On", num, "key_shift", deck, 0,
+                            f'<translation action_on="press" behaviour="static" static_value="{way}"/>', False))
             elif key == "CENSOR":
                 out.append((ch, "Note On", num, "censor", deck, 0, HOLD, False))
     return out

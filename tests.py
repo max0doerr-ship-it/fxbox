@@ -422,9 +422,9 @@ def test_old_pads_carry_over():
 
 def test_knob_labels():
     c, b, out = brain(se.PADS)
-    c.knob(7, 0.9)
+    c.knob(3, 0.9)
     lab = b.labels()
-    assert lab[0] == "80%" and lab[7] == "deck 2" and lab[3] == "", lab
+    assert lab[0] == "80%" and lab[3] == "deck 2" and lab[7] == "original", lab
     assert lab[1] == "x1" and lab[2] == "2 beats", lab
     c.knob(1, 1.0); c.knob(2, 0.0)
     assert b.labels()[1:3] == ["x2", "off"], b.labels()
@@ -471,14 +471,14 @@ def test_serato_panic_and_deck():
         c.pad(i, True, "lpd8")
     b.tick()
     assert len(b.state) >= 5
-    c.knob(7, 0.9)                                 # FX DECK to deck 2 while holding:
+    c.knob(3, 0.9)                                 # FX DECK (K4) to deck 2 while holding:
     b.tick()                                       # the effects stay on deck 1
     assert b.state and all(d == 0 for d, _ in b.state), b.state
     for i in (0, 1, 2, 6, 7):
         c.pad(i, False, "lpd8")
     b.tick()
     assert not b.state
-    c.knob(7, 0.8)                                 # nothing held: effects follow deck 2
+    c.knob(3, 0.8)                                 # nothing held: effects follow deck 2
     b.tick()
     for i in (0, 1, 2, 6, 7):
         c.pad(i, True, "lpd8")
@@ -544,7 +544,7 @@ def test_serato_preset():
     import serato_preset as sp
     doc = xml.dom.minidom.parseString(sp.build_xml())
     controls = doc.getElementsByTagName("control")
-    assert len(controls) == 44, len(controls)
+    assert len(controls) == 48, len(controls)      # 4.22: + key up / down on both decks
     seen = {(c.getAttribute("channel"), c.getAttribute("event_type"), c.getAttribute("control"))
             for c in controls}
     for deck in (0, 1):
@@ -829,6 +829,26 @@ def test_rate_knob_only_counts_when_moved():
     first, second = [h for h in hits if h < 6], [h for h in hits if h >= 8]
     assert first[:3] == [0.0, 1.0, 2.0] and 4.5 in first, hits          # x1, then x2 after the move
     assert second[:3] == [8.0, 9.0, 10.0], hits                         # new press: the pad's speed again
+
+
+def test_key_knob():
+    """4.22: K8 KEY shifts the effects deck's key a semitone per step, only
+    when moved; PANIC and a new song put it back."""
+    c, b, out = brain(se.PADS)
+    k = se.KNOB_NAMES.index("KEY")
+    b.tick()
+    assert not out                                   # sitting there: nothing sent
+    c.knob(k, 1.0); b.tick()                         # all the way up: +6
+    ups = [m for m in out if m[2] == 61 and m[3] == 127]
+    assert len(ups) == 6 and all(m[1] == 13 for m in ups) and b.labels()[k] == "+6", out
+    out.clear(); c.knob(k, 64 / 127); b.tick()       # back to the middle
+    assert len([m for m in out if m[2] == 60 and m[3] == 127]) == 6 and b.key_now[0] == 0
+    assert se.key_steps(64 / 127) == 0 and se.key_steps(0.0) == -6 and se.key_steps(0.6) == 1
+    c.knob(k, 0.7); b.tick(); out.clear()
+    c.panic(); b.tick()
+    assert b.key_now == {0: 0, 1: 0} and [m for m in out if m[2] == 60]
+    import serato_preset
+    assert 'static_value="Up"' in serato_preset.build_xml() and "key_shift" in serato_preset.build_xml()
 
 
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]

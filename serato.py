@@ -86,11 +86,20 @@ LEVEL_EVERY = 0.012                # s: at most one volume message this often
 STEM_KNOBS = ["L VOCALS", "L MELODY", "L BASS", "L DRUMS",
               "R VOCALS", "R MELODY", "R BASS", "R DRUMS"]
 DRUM_KNOBS = [f"{d} {j}" for d in ("SNARE", "KICK") for j in ("VOLUME", "RATE", "ROLLOUT")]
-KNOB_ACTIONS = DRUM_KNOBS + ["FX DECK", "OFF"] + STEM_KNOBS
-KNOB_NAMES = ["SNARE VOLUME", "SNARE RATE", "SNARE ROLLOUT", "OFF",
-              "KICK VOLUME", "KICK RATE", "KICK ROLLOUT", "FX DECK"]
+KNOB_ACTIONS = DRUM_KNOBS + ["FX DECK", "KEY", "OFF"] + STEM_KNOBS
+KNOB_NAMES = ["SNARE VOLUME", "SNARE RATE", "SNARE ROLLOUT", "FX DECK",
+              "KICK VOLUME", "KICK RATE", "KICK ROLLOUT", "KEY"]
 KNOB_START = {"SNARE VOLUME": 0.8, "KICK VOLUME": 0.8, "SNARE RATE": 0.5, "KICK RATE": 0.5,
-              "SNARE ROLLOUT": 0.6, "KICK ROLLOUT": 0.6, "FX DECK": 0.0, "OFF": 0.0}
+              "SNARE ROLLOUT": 0.6, "KICK ROLLOUT": 0.6, "FX DECK": 0.0, "KEY": 0.5, "OFF": 0.0}
+# KEY knob (4.22): shifts the key of the deck the effects are on, one
+# semitone per step, middle = the track's own key. Serato's Sampler can't be
+# retuned over MIDI, so it's the deck's key (Serato's key shift up / down).
+KEY_RANGE = 6                      # semitones each way
+
+
+def key_steps(v):
+    """KEY knob 0..1 -> semitones (-6 .. +6), a wide middle = 0."""
+    return max(-KEY_RANGE, min(KEY_RANGE, int(round((v - 0.5) * 2 * (KEY_RANGE + 0.5)))))
 KNOB_DEFAULTS = [KNOB_START.get(n, 1.0) for n in KNOB_NAMES]
 ROLL_LEN = 1/4          # ROLL pad length (beats)
 BUILD_LEN = 32          # BUILD: 8 bars, the usual house build
@@ -144,7 +153,7 @@ BUILD_LENS = fx.BUILD_LENS                  # 2, 4, 8 or 16 bars
 # by itself when this goes up. 2 = 4.7's loops and snare, 3 = 4.15's kick
 # and the Sampler volumes, 4 = 4.17's fix: the Sampler is addressed as
 # deck_set "Sample Player", deck_id = slot (3 never reached the Sampler).
-PRESET_VERSION = 4
+PRESET_VERSION = 5            # 5 = 4.22's key shift up / down
 CHANNELS = [13, 14]                         # 0-based: MIDI channels 14 and 15
 PORT_NAMES = ["fxbox", "loopmidi", "loopback a", "loopback"]   # loopMIDI, or Windows 11's built-in loopback (fxbox sends into A, Serato listens on B)
 
@@ -174,6 +183,7 @@ KNOB_HELP.update({
     "SNARE ROLLOUT": ["snare roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
     "KICK ROLLOUT": ["kick roll-out", "after you let go: keeps rolling and fades over off ... 1 bar"],
     "FX DECK": ["effects deck", "left = deck 1, right = deck 2"],
+    "KEY": ["track key", "the effects deck's key, a semitone per step; middle = original"],
     "OFF": ["", "not used"],
 })
 for _n in STEM_PADS:
@@ -204,6 +214,8 @@ TARGETS = collections.OrderedDict([
     ("LOOP2", ("hold",  41, "Loop 2",    "Deck {d}: auto loop 2 beats.")),
     ("LOOP4", ("hold",  42, "Loop 4",    "Deck {d}: auto loop 4 beats.")),
     ("LOOP8", ("hold",  43, "Loop 8",    "Deck {d}: auto loop 8 beats.")),
+    ("KEY DOWN", ("toggle", 60, "Key down", "Deck {d}: key shift down a semitone.")),
+    ("KEY UP",   ("toggle", 61, "Key up",   "Deck {d}: key shift up a semitone.")),
     ("SNARE", ("toggle", 50, "Snare",    "Sampler slot 1.")),
     ("KICK",  ("toggle", 51, "Kick",     "Sampler slot 2.")),
     ("SNARE LVL", ("knob", 50, "Snare volume", "Sampler slot 1 level.")),
@@ -375,6 +387,8 @@ class Brain:
         self.rate_seen = {}              # drum -> (RATE knob value, when it last moved)
         self.vol_seen = {}               # drum -> (VOLUME knob value, when it last moved)
         self.rate_press = {}             # drum -> (press counter, RATE value then, moved since?)
+        self.key_now = {0: 0, 1: 0}      # deck -> semitones fxbox has shifted its key
+        self.key_seen = None             # KEY knob value last acted on (None = not yet)
         self.rollout = {}                # drum -> (beat it was let go, roll-out beats)
         self.level_want = {}             # drum -> Sampler volume it should glide to (0..1)
         self.level_now = {}              # drum -> (volume now, last time it was sent)
@@ -536,6 +550,26 @@ class Brain:
         m = drum_mult(v)
         return m if now - seen[1] < RATE_SETTLE else snap_mult(m)
 
+    def _shift_key(self, deck, target):
+        """Serato's key shift goes one semitone per press: press up / down
+        until the deck is at the target."""
+        while self.key_now[deck] != target:
+            up = target > self.key_now[deck]
+            self._emit(deck, "KEY UP" if up else "KEY DOWN")
+            self.key_now[deck] += 1 if up else -1
+
+    def _key(self):
+        """KEY knob: moves the effects deck's key, only when the knob moves
+        (where it sits at start, or after PANIC, changes nothing)."""
+        if "KEY" not in self.c.knob_names:
+            return
+        v = self.knob_value("KEY")
+        if self.key_seen is None:
+            self.key_seen = v
+        if v != self.key_seen:
+            self.key_seen = v
+            self._shift_key(self.deck, key_steps(v))
+
     def _riding(self, drum, now):
         """True while the drum's VOLUME knob is being turned."""
         v = self.knob_value(drum + " VOLUME")
@@ -667,6 +701,9 @@ class Brain:
                 self.loop_latched = None
                 self.rollout.clear()                  # drums stop dead, no roll-out
                 self.drum_last.clear()
+                for d in (0, 1):                      # both decks back to their own key
+                    self._shift_key(d, 0)
+                self.key_seen = None
             k = self.c.knobs
             # the effect pads work on the deck you last touched (a stem knob
             # or stem pad), deck 1 to start with
@@ -692,6 +729,7 @@ class Brain:
                 self.want_stems(flips)        # program 2 pads still switch stems
                 on |= self.latched            # stems switched off in the stems layout stay off
                 self._drums(now)
+            self._key()
             # switch off first (old roll before the new one, the old deck's
             # effects when K8 moves), then switch on
             for dk in sorted(self.state):
@@ -741,6 +779,7 @@ class Brain:
             mine |= {dk for dk in self.latched if dk[0] == deck}
             for dk in mine:
                 self.state.pop(dk, None)     # Serato has them in now
+            self.key_now[deck] = 0           # a new song plays in its own key
             if not keep:
                 self.latched -= mine
         if keep and mine:
@@ -821,6 +860,9 @@ class Brain:
                 out.append(ROLLOUT_NAMES[ROLLOUTS.index(pick(ROLLOUTS, v))])
             elif name == "FX DECK":
                 out.append("deck 1" if v < 0.5 else "deck 2")
+            elif name == "KEY":
+                n = self.key_now[self.deck]
+                out.append("original" if n == 0 else f"{n:+d}")
             elif name == "OFF":
                 out.append("")
             else:

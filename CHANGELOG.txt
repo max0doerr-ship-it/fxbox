@@ -3,6 +3,24 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.22  (7 Dec 2026)  -  KEY knob, tighter kick
+-----------------------------------------------------
+  - K8 is now KEY: it shifts the key of the deck the effects are on, one
+    semitone per step, up to 6 up or 6 down. The middle is the track's
+    own key. It only acts when you turn it, PANIC puts both decks back
+    in their own key, and a new song starts in its own key.
+    (Serato's Sampler can't be retuned over MIDI, so KEY moves the
+    track, not the drums.)
+  - FX DECK moved to K4 (it was free).
+  - New kick sound: much less sub boom, a shorter tail and a click on
+    the front, so it punches over a house kick instead of muddying it.
+    Drag the new "fxbox kick.wav" onto Serato's Sampler slot 2 once
+    (Show files in Setup). The old one is kept as
+    "fxbox kick (old deep).wav".
+  - fxbox updates its Serato preset by itself for KEY. In Serato:
+    Setup > MIDI, pick fxbox and press Load once more.
+
+
 VERSION 4.21  (7 Dec 2026)  -  Ride the volume, the roll keeps going
 ---------------------------------------------------------------------
   - Let go of a snare or kick pad while you're turning its VOLUME knob
