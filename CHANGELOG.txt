@@ -3,6 +3,31 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.20  (7 Dec 2026)  -  One live LPD8 view, connection lights
+---------------------------------------------------------------------
+  - One LPD8 view instead of the separate Decks and LPD8 panels. It
+    follows your LPD8 live: PROGRAM + pad 1 and the screen says EFFECTS
+    (amber) with the effect pads, PROGRAM + pad 2 and it says STEMS
+    (purple) with the stem pads, lit red while a stem is out. In
+    effects mode a slim strip shows which deck the effects are on and
+    which stems are out.
+  - Hotkeys under the pads, for the mode you're in: PROGRAM + pad 1 / 2,
+    pads 4 + 8 = PANIC, hold and slide for a build-up, keys 1-8 to test,
+    double-click a knob to reset it.
+  - Connection lights at the top: LPD8, Serato and Link, each green
+    (connected / linked), amber (Link off, using your BPM) or red (needs
+    fixing). Hover one to see what to do.
+  - Fixed: with "Pads at top" on, the on-screen pads and Customize
+    showed the wrong colours (kick colours on the snare pads). They now
+    match what the LPD8 lights.
+  - The cheat sheet follows "Pads at top" too: pads 1-4 left, 5-8
+    right, knobs K5-K8 left, K1-K4 right, as they sit on your LPD8.
+  - A knob set to OFF shows nothing instead of "0%".
+  - The Error log is cleaner: the self-test that runs during Update no
+    longer writes pretend messages into it, it's saved as UTF-8, and it
+    never grows past about 1.5 MB.
+
+
 VERSION 4.19  (7 Dec 2026)  -  Finished-product polish
 ------------------------------------------------------
   Can't be left stopped by accident any more

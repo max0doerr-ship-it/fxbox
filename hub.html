@@ -84,6 +84,38 @@
 
   /* ---- decks ---- */
   .deck { display: grid; grid-template-columns: 128px 1fr; gap: 14px; align-items: start; padding: 14px 0; }
+  /* 4.20: one LPD8 view. The deck strip is compact and only shows in effects mode */
+  #decks { margin: 0 0 16px; padding: 10px 12px; background: var(--card2); border: 1px solid var(--edge); border-radius: 12px; }
+  #decks .deck { grid-template-columns: 150px 1fr; gap: 10px; align-items: center; padding: 6px 0; }
+  #decks .dhead { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; }
+  #decks .dname { font-size: 13px; } #decks .dside { display: none; }
+  #decks .fxon { min-height: 0; font-size: 11px; flex-basis: 100%; }
+  #decks .fxon:empty { display: none; }
+  #decks .stems { gap: 6px; }
+  #decks .stem { padding: 5px 9px; border-radius: 8px; }
+  #decks .stem .nm { font-size: 12px; } #decks .stem .pad, #decks .stem .lvl { display: none; }
+  #testCard.stemmode #decks { display: none; }
+  #testCard #decks.vert { max-width: none; margin: 0 0 16px; }
+  #testCard .lpd.vert { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: none; gap: 24px; }
+  #testCard .lpd.vert .tpads div { aspect-ratio: 2.4; }
+  #testCard .lpd.vert .tknobs { gap: 8px 14px; }
+  #testCard #decks.vert .deck { grid-template-rows: auto; } #decks.vert .deck { grid-template-rows: auto; grid-template-columns: minmax(0, 1fr); }
+  #decks.vert .stems { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modebar { display: flex; align-items: center; gap: 14px; margin: -2px 0 14px; flex-wrap: wrap; }
+  .mname { font-size: 22px; font-weight: 800; letter-spacing: .12em; color: var(--amber); transition: color .3s; }
+  .msub { font-size: 12.5px; color: var(--dim); font-weight: 600; }
+  #testCard.stemmode .mname { color: var(--drums); }
+  .mright { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .modebar.swap .mname, .tpads.swap div { animation: swapin .35s cubic-bezier(.2,.8,.3,1.2) both; }
+  .tpads.swap div:nth-child(2n) { animation-delay: .03s; } .tpads.swap div:nth-child(3n) { animation-delay: .06s; }
+  @keyframes swapin { from { opacity: 0; transform: translateY(6px) scale(.97); } }
+  .hotkeys { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--edge);
+    font-size: 12px; color: var(--dim); }
+  .hotkeys span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .hotkeys span.now { color: var(--text); }
+  kbd { font: 700 10.5px var(--mono); color: var(--text); background: #262930; border: 1px solid var(--edge2); border-bottom-width: 2px;
+    border-radius: 5px; padding: 1px 6px; letter-spacing: .03em; }
+  .hotkeys span.now kbd { border-color: var(--amber); }
   .deck + .deck { border-top: 1px solid var(--edge); }
   .deck:first-of-type { padding-top: 2px; } .deck:last-of-type { padding-bottom: 2px; }
   .dhead { display: flex; flex-direction: column; gap: 6px; }
@@ -307,13 +339,25 @@
     color: var(--text); font-weight: 600; font-size: 13px; padding: 10px 18px; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5);
     opacity: 0; transition: opacity .18s, transform .18s; pointer-events: none; z-index: 30; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  body.stopped #decksCard, body.stopped #testCard { opacity: .55; filter: saturate(.4); transition: opacity .3s, filter .3s; }
+  body.stopped #testCard { opacity: .55; filter: saturate(.4); transition: opacity .3s, filter .3s; }
   #seratoCard.done:not(.open) .checks, #seratoCard.done:not(.open) details.how { display: none; }
   #setupToggle { margin-left: auto; }
   #seratoCard.done:not(.open) h2 { margin: 0; }
   #update.ready { background: var(--blue); border-color: var(--blue); color: #04101c; }
   .ver.new { color: var(--blue); border-color: rgba(74,168,255,.5); }
   .dside { white-space: nowrap; }
+
+  /* ---- 4.20: connection lights in the top bar ---- */
+  .conn { display: flex; gap: 6px; flex-wrap: wrap; }
+  .conn span { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 20px;
+    background: var(--card); border: 1px solid var(--edge2); font-size: 12px; white-space: nowrap; transition: border-color .3s, background .3s; }
+  .conn i { width: 8px; height: 8px; border-radius: 50%; background: #555; flex-shrink: 0; transition: background .3s; }
+  .conn b { font-weight: 700; }
+  .conn em { font-style: normal; color: var(--dim); font-weight: 600; }
+  .conn .ok { border-color: rgba(61,220,132,.4); } .conn .ok i { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .conn .mid { border-color: rgba(255,176,32,.45); } .conn .mid i { background: var(--amber); }
+  .conn .bad { border-color: rgba(255,61,90,.55); background: rgba(255,61,90,.07); } .conn .bad i { background: var(--red); }
+  .conn .bad em { color: #ffb3bf; }
 
   /* ---- customize ---- */
   .czbox { width: 100%; max-width: 760px; max-height: calc(100vh - 32px); overflow: auto; background: var(--card); border: 1px solid var(--edge2);
@@ -405,13 +449,14 @@
       <div class="logo">FX<span>BOX</span></div>
       <span class="ver" id="ver"></span>
     </div>
-    <div class="state"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
-    <div class="spacer"></div>
-    <div class="mode" id="layout" title="Follows the LPD8: PROGRAM + pad 1 = effects, PROGRAM + pad 2 = stems. Click to switch the screen.">
-      <span class="ind" id="modeInd"></span>
-      <button data-v="fx"><b>Effects</b><small>PROGRAM 1</small></button>
-      <button data-v="stems"><b>Stems</b><small>PROGRAM 2</small></button>
+    <div class="state hidden"><span class="dot" id="dot"></span><span id="stateText">Connecting…</span></div>
+    <div class="conn" id="conn" title="What fxbox is connected to, live">
+      <span id="cLpd"><i></i><b>LPD8</b><em></em></span>
+      <span id="cSerato"><i></i><b>Serato</b><em></em></span>
+      <span id="cLink"><i></i><b>Link</b><em></em></span>
     </div>
+    <div class="spacer"></div>
+
     <button class="btn ghost cheat" id="czOpen">Customize</button>
     <button class="btn ghost cheat" id="cheat">Cheat sheet</button>
     <button class="btn big go" id="power">Start</button>
@@ -421,19 +466,25 @@
 
   <div class="grid">
     <div class="col">
-      <section class="card" id="decksCard">
-        <h2>Decks <small id="decksSub">what Serato is playing, stem by stem</small></h2>
-        <div id="decks"></div>
-      </section>
-
       <section class="card" id="testCard">
-        <h2>LPD8 <small>live from the real one · click or use keys 1–8 to test (same MIDI)</small>
-          <button class="btn sm vertbtn" id="vert" title="Turned a quarter turn clockwise: pads at the top, deck 1 on the left">Pads at top</button></h2>
+        <div class="modebar" id="modebar">
+          <div><div class="mname" id="mName">EFFECTS</div>
+            <div class="msub" id="mSub">PROGRAM + pad 1 · hold a pad to play it</div></div>
+          <div class="mright"><div class="mode" id="layout" title="Follows the LPD8: PROGRAM + pad 1 = effects, PROGRAM + pad 2 = stems. Click to switch the screen.">
+      <span class="ind" id="modeInd"></span>
+      <button data-v="fx"><b>Effects</b><small>PROGRAM 1</small></button>
+      <button data-v="stems"><b>Stems</b><small>PROGRAM 2</small></button>
+    </div>
+            <span class="note">live from your LPD8 · click or press 1–8 to test</span>
+            <button class="btn sm" id="vert" title="Turned a quarter turn clockwise: pads at the top, deck 1 on the left">Pads at top</button></div>
+        </div>
+        <div id="decks"></div>
         <div class="lpd" id="lpd">
           <div><div class="tpads" id="tpads"></div>
             <button class="panicbtn" id="tpanic">PANIC · stop everything</button></div>
           <div class="tknobs" id="tknobs"></div>
         </div>
+        <div class="hotkeys" id="hotkeys"></div>
       </section>
 
       <section class="card">
@@ -557,6 +608,7 @@ const phys = place;                         // swapping is its own inverse
 function knobJob(j) { const n = ((S && S.knob_names) || CFG.knobs)[j] || ""; return n === "OFF" ? "" : n; }
 function setVertical(v) {
   VERT = !!v;
+  if (typeof shownMode !== "undefined") shownMode = null;     // redo the mode words (rows / columns)
   $("lpd").classList.toggle("vert", VERT);
   $("vert").classList.toggle("sel", VERT);
   $("decks").classList.toggle("vert", VERT);
@@ -604,6 +656,52 @@ function renderDecks(s) {
       el.querySelector(".lvl b").style.width = Math.round((k >= 0 ? s.knobs[k] : 1) * 100) + "%";
     });
   });
+}
+
+// ---- one LPD8 view: follows the LPD8's program live, with its hotkeys -------
+const K = t => `<kbd>${t}</kbd>`;
+const HOTKEYS = {
+  fx: [["PROGRAM", "+", "pad 2", "→ stems", 0], ["PROGRAM", "+", "pad 1", "effects (now)", 1],
+       ["pad 4", "+", "pad 8", "together = PANIC", 0], ["hold", "", "", "drum pad, slide to faster ones = build-up", 0],
+       ["1", "–", "8", "test pads from this keyboard", 0], ["double-click", "", "", "a knob = reset", 0]],
+  stems: [["PROGRAM", "+", "pad 1", "→ effects", 0], ["PROGRAM", "+", "pad 2", "stems (now)", 1],
+          ["tap", "", "", "a pad = stem out, tap again = back", 0], ["PANIC", "", "", "button below brings every stem back", 0],
+          ["1", "–", "8", "test pads from this keyboard", 0]],
+};
+let shownMode = null;
+function pill(id, cls, word, tip) {
+  const el = $(id);
+  if (el.className !== cls) el.className = cls;
+  setText(el.querySelector("em"), word);
+  el.title = tip;
+}
+function renderConn(s) {          // LPD8 / Serato / Link at a glance: green good, amber OK, red needs fixing
+  const lp = (s.midi && s.midi.connected) || [];
+  pill("cLpd", lp.length ? "ok" : "bad", lp.length ? "connected" : "not found",
+       lp.length ? lp.join(", ") : "Plug the LPD8 in. fxbox finds it by itself.");
+  const live = s.running && s.serato_port;
+  pill("cSerato", live ? "ok" : "bad", live ? "connected" : s.want_running ? "reconnecting" : "stopped",
+       live ? `Sending to Serato through the "${s.serato_port}" MIDI port` :
+       s.want_running ? "No MIDI cable to Serato right now: see the message at the top" : "fxbox is stopped: press Start or hit a pad");
+  const manual = s.settings.tempo === "manual", linked = s.settings.link && s.link_peers > 0;
+  if (!manual && linked) pill("cLink", "ok", "linked", "Locked to Serato's beat through Link");
+  else if (manual) pill("cLink", "mid", "off · your BPM", "Not linked: using your tapped / typed BPM. Press AUTO and click Link in Serato to lock to Serato.");
+  else pill("cLink", "bad", "not linked", !s.link_available ? "Link can't start on this computer (run install.bat). Tap or type the BPM meanwhile."
+                                                          : "Click Link at the top left of Serato (Setup > DJ Preferences: Sync on). Or tap / type the BPM.");
+}
+function renderMode(s) {
+  const m = s.layout === "stems" ? "stems" : "fx";
+  if (m === shownMode) return;
+  const first = shownMode === null;
+  shownMode = m;
+  $("testCard").classList.toggle("stemmode", m === "stems");
+  setText($("mName"), m === "stems" ? "STEMS" : "EFFECTS");
+  setText($("mSub"), m === "stems"
+    ? `PROGRAM + pad 2 · ${VERT ? "left column deck 1, right column deck 2" : "top row deck 1, bottom row deck 2"} · vocals, melody, bass, drums`
+    : "PROGRAM + pad 1 · hold a pad to play it · knobs work in both");
+  $("hotkeys").innerHTML = HOTKEYS[m].map(([a, j, b, what, now]) =>
+    `<span class="${now ? "now" : ""}">${K(a)}${j ? j + K(b) : ""} ${esc(what)}</span>`).join("");
+  if (!first) { replay($("modebar"), "swap"); replay($("tpads"), "swap"); }
 }
 
 function moveModeInd() {          // the highlight slides to the chosen mode
@@ -675,6 +773,8 @@ function render() {
   const m = s.midi;
   {
     renderDecks(s);
+    renderMode(s);
+    renderConn(s);
     const cab = s.cable || {};
     check("ckCable", !!s.serato_port, cab.installing ? "installing… click Yes if Windows asks" :
       s.serato_port ? `"${s.serato_port}" port is on · not in Serato's Setup > MIDI? Restart Serato while fxbox is open` : "one-time install, about a minute");
@@ -830,7 +930,7 @@ function syncTestPad(s) {                  // follow the real LPD8 too
   tKnobEls.forEach((el, i) => {
     const j = place(i), v = s.knobs[j] ?? 0;
     if (!(Date.now() - (tBusy[i] || 0) < 600)) el.value = Math.round(v * 127);
-    setText(tKnobVals[i], (s.labels && s.labels[j]) || Math.round(v * 100) + "%");
+    setText(tKnobVals[i], s.labels ? (s.labels[j] ?? "") : Math.round(v * 100) + "%");   // OFF shows nothing
     setText(el.parentElement.querySelector(".kn"), knobJob(j));
   });
   const held = new Set(s.held), stems = s.stems || [{}, {}], stemMode = s.layout === "stems";
@@ -844,7 +944,8 @@ function syncTestPad(s) {                  // follow the real LPD8 too
     if (stemMode) { const [side, st] = nm.split(" "); c = STEM_COL[st] || "";
       el.classList.toggle("out", !!(stems[side === "L" ? 0 : 1] || {})[st]); }
     else el.classList.remove("out");
-    if (!stemMode) c = bright(((s.settings && s.settings.colours) || CFG.defaultColours).fx_rest[i]);
+    // colours belong to the pad's job: with pads at top the LPD8 gets them swapped too
+    if (!stemMode) c = bright(((s.settings && s.settings.colours) || CFG.defaultColours).fx_rest[place(i)]);
     el.style.setProperty("--c", c || "var(--red)");
     const isOn = tHeld.has(i) || (!stemMode && held.has(nm));
     if (isOn && !el.classList.contains("on")) replay(el, "hit");     // a hit on the real LPD8
@@ -876,7 +977,8 @@ function czRender() {
   const [rk, hk, hl] = czTab === "fx" ? ["fx_rest", "fx_hit", "pressed"] : ["stem_rest", "stem_out", "out"];
   for (const i of order) {
     const d = document.createElement("div"); d.className = "czpad";
-    const r = CZ.colours[rk][i], h = CZ.colours[hk][i];
+    const ci0 = place(i);                 // colours follow the job, like the pad (pads at top swaps them)
+    const r = CZ.colours[rk][ci0], h = CZ.colours[hk][ci0];
     d.style.setProperty("--r", r); d.style.setProperty("--h", h);
     const job = czTab === "fx"
       ? `<select>${CFG.actions.map(a => `<option${a === CZ.pads[place(i)] ? " selected" : ""}>${esc(a)}</option>`).join("")}</select>`
@@ -887,8 +989,8 @@ function czRender() {
     if (sel) { sel.title = CFG.padHelp[sel.value] || "";
       sel.onchange = () => { CZ.pads[place(i)] = sel.value; sel.title = CFG.padHelp[sel.value] || ""; czHelp(sel.value); }; }
     const [ci, ch] = d.querySelectorAll("input");
-    ci.oninput = () => { CZ.colours[rk][i] = ci.value; d.style.setProperty("--r", ci.value); };
-    ch.oninput = () => { CZ.colours[hk][i] = ch.value; };
+    ci.oninput = () => { CZ.colours[rk][ci0] = ci.value; d.style.setProperty("--r", ci.value); };
+    ch.oninput = () => { CZ.colours[hk][ci0] = ch.value; };
     g.appendChild(d);
   }
   const kg = $("czKnobs"); kg.innerHTML = ""; kg.classList.toggle("vert", VERT);

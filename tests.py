@@ -16,6 +16,7 @@ import time
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+os.environ["FXBOX_TEST"] = "1"      # hub.py: don't write test noise into the real fxbox.log
 sys.path.insert(0, HERE)
 
 import numpy as np  # noqa: E402

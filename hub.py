@@ -32,11 +32,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.19"
+VERSION = "4.20"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
-logging.basicConfig(filename=LOG_PATH, level=logging.INFO,
-                    format="%(asctime)s %(levelname)s %(message)s")
+# UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the
+# oldest part moves to fxbox.log.1 / .2. The self-test (FXBOX_TEST) never
+# writes to it, so the log only holds what really happened.
+def _setup_log():
+    root = logging.getLogger()
+    if os.environ.get("FXBOX_TEST"):
+        root.addHandler(logging.NullHandler())
+        return
+    from logging.handlers import RotatingFileHandler
+    try:
+        h = RotatingFileHandler(LOG_PATH, maxBytes=512_000, backupCount=2, encoding="utf-8")
+    except OSError:
+        h = logging.StreamHandler()
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    root.addHandler(h)
+    root.setLevel(logging.INFO)
+
+
+_setup_log()
 log = logging.getLogger("hub")
 
 
@@ -517,7 +534,7 @@ class Hub:
         """Serato lit or unlit a mapped button on fxbox's port."""
         self.load_seen = getattr(self, "load_seen", {})
         self.heard_count = getattr(self, "heard_count", 0) + 1
-        if self.heard_count <= 60:         # for fixing things: what Serato sends back
+        if self.heard_count <= 12:         # for fixing things: what Serato sends back
             log.info("from Serato: %s", " ".join(f"{b:02X}" for b in data))
         # 4.8: fxbox no longer follows Serato's stem lights one by one (it
         # could learn them the wrong way round). It only uses them to spot a
@@ -971,6 +988,7 @@ def make_handler(hub, shutdown):
         lay = hub.layout()
         return json.dumps({
             "version": VERSION, "engine": lay["engine"], "pads": hub.fx_pads(),   # always program 1
+            "vertical": bool(hub.settings.get("vertical")),
             "knobs": lay["knobs"], "padHelp": lay.get("padHelp"),
             "knobHelp": lay.get("knobHelp"), "panic": fx.PANIC_TEXT,
             "padNotes": fx.PADS, "knobCCs": fx.KNOBS}).encode()

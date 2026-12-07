@@ -122,26 +122,34 @@ const KNOB_HELP = CFG.knobHelp || {
 };
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; return e; };
 const esc = s => String(s).replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"})[c]);
-for (let i = 0; i < 8; i++) {        // K1-K4 on top, K5-K8 below, like the LPD8
-  const n = CFG.knobs[i], h = KNOB_HELP[n] || ["", ""];
+// "Pads at top": the LPD8 turned a quarter turn clockwise. Pads 1-4 make the
+// left column, 5-8 the right, and physical pad / knob i does job (i + 4) % 8
+const V = !!CFG.vertical, job = i => V ? (i + 4) % 8 : i;
+if (V) {
+  for (const id of ["knobs", "pads"]) document.getElementById(id).style.gridTemplateColumns = "repeat(2, minmax(0, 1fr))";
+  document.querySelectorAll("h2")[0].textContent = "KNOBS (pads at top: K5–K8 left, K1–K4 right)";
+  document.querySelectorAll("h2")[1].textContent = "PADS (pads at top: 1–4 left, 5–8 right)";
+}
+(V ? [4, 0, 5, 1, 6, 2, 7, 3] : [0, 1, 2, 3, 4, 5, 6, 7]).forEach(i => {   // as they sit on the LPD8
+  const n = CFG.knobs[job(i)], h = KNOB_HELP[n] || ["", ""];
   document.getElementById("knobs").appendChild(el("div", "knob",
     `<div class="c"></div><i>K${i + 1}</i><b>${esc(n)}</b><span>${esc(h[0])}${h[1] ? "<br>" + esc(h[1]) : ""}</span>`));
-}
+});
 const panicPads = [3, 7];
-[4, 5, 6, 7, 0, 1, 2, 3].forEach(i => {   // pads 5-8 on top, 1-4 on the bottom
-  const n = CFG.pads[i];
+(V ? [0, 4, 1, 5, 2, 6, 3, 7] : [4, 5, 6, 7, 0, 1, 2, 3]).forEach(i => {   // as they sit on the LPD8
+  const n = CFG.pads[job(i)];
   document.getElementById("pads").appendChild(el("div", "pad" + (panicPads.includes(i) ? " panic" : ""),
     `<i>PAD ${i + 1}${panicPads.includes(i) ? " · PANIC with " + (i === 3 ? "8" : "4") : ""}</i><b>${esc(n)}</b><span>${esc(PAD_HELP[n] || "")}</span>`));
 });
 document.getElementById("panicTxt").textContent = CFG.panic;
 if (CFG.engine === "serato") {
   document.querySelector("#panicTxt").parentElement.lastChild.textContent =
-    " (the right-hand column). Everything fxbox switched on in Serato goes off at once: FX, rolls, loops and drums stop, and stems come back.";
+    (V ? " (the bottom pad of each column)." : " (the right-hand column).") + " Everything fxbox switched on in Serato goes off at once: FX, rolls, loops and drums stop, and stems come back.";
   document.getElementById("panicMore").textContent = "Let go of the pads before playing them again.";
   document.getElementById("sub").textContent = "Akai LPD8 MK2, program 1 (PROGRAM + pad 1). The LPD8 drives Serato's own effects through fxbox.";
   document.getElementById("nolink").innerHTML = "<b>No Link?</b> Press TAP on the beat in the hub, or type the BPM.";
   document.getElementById("good").innerHTML =
-    "<li>LPD8: <b>PROGRAM + pad 1</b> = these effect pads, <b>PROGRAM + pad 2</b> = stems (top row deck 1, bottom deck 2, vocals · melody · bass · drums; hit = out and the pad goes red, hit again = back). NOTE or CC doesn't matter.</li>" +
+    "<li>LPD8: <b>PROGRAM + pad 1</b> = these effect pads, <b>PROGRAM + pad 2</b> = stems (" + (V ? "left column deck 1, right deck 2" : "top row deck 1, bottom deck 2") + ", vocals · melody · bass · drums; hit = out and the pad goes red, hit again = back). NOTE or CC doesn't matter.</li>" +
     "<li>Drum pads play Serato's Sampler (snare slot 1, kick slot 2) at the pad's speed while held. Build-up: hold 1/4, slide to 1/8, 1/16, 1/32. Let go and it rolls out (ROLLOUT knob); RATE knob = half / normal / double speed.</li>" +
     "<li>The effect pads work on the deck FX DECK points at, or the deck of the stem pad you hit last. Knob jobs are set in Customize.</li>" +
     "<li>BUILD and ECHO OUT follow Serato's beat when Link is on, else your TAP / typed BPM.</li>" +
