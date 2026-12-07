@@ -58,6 +58,7 @@ RATE_LOCK = 0.06                   # RATE knob: this close to the middle = x1, o
 RATE_SETTLE = 0.3                  # s: RATE knob still this long -> snaps to an on-beat speed
 ON_BEAT = [0.5, 1.0, 2.0]          # the on-beat speeds it snaps to
 KNOB_JITTER = 2.5 / 127            # 4.25: knob changes this small are a hand resting on it, not a turn
+LATE_HIT = 0.06     # 4.26: s; a press later than this after a step waits for the next step
 RIDE_HOLD = 0.4                    # s: a drum's VOLUME knob moved this recently = you're riding it,
                                    # so a let-go drum keeps rolling (the roll-out starts when it stops)
 
@@ -285,6 +286,13 @@ def heard_from_serato(data):
 # Tempo: Serato Link, or tap / typed BPM
 # ---------------------------------------------------------------------------
 
+# 4.26: Serato plays a Sampler hit one audio buffer (plus its MIDI handling)
+# after the note arrives, while Link's beat is when Serato's music is HEARD.
+# So with Link, fxbox sends each hit this much early to land with the music.
+# The hub's Nudge slider fine-tunes on top.
+LINK_AHEAD = 0.020
+
+
 class Clock:
     def __init__(self, link=None, bpm=fx.DEFAULT_BPM):
         self.link = link
@@ -306,7 +314,7 @@ class Clock:
             tb = self.link.tempo_beat()
             if tb:
                 bpm, beat = tb
-                beat += (now - time.perf_counter()) * bpm / 60.0
+                beat += (now - time.perf_counter() + LINK_AHEAD) * bpm / 60.0
                 return bpm, beat - self.nudge * bpm / 60.0
         bpm = self.manual_bpm
         return bpm, (now - self.anchor - self.nudge) * bpm / 60.0
@@ -594,7 +602,8 @@ class Brain:
         """Drum pads: each drum plays on the beat grid of the newest pad held
         for it (1/4 = every beat ... 1/32 = every 1/8 beat)."""
         held, stamps = self.c.snapshot(), self.c.stamp_snapshot()
-        _, beat = self.clock.bpm_beat(now)
+        bpm, beat = self.clock.bpm_beat(now)
+        late_beats = LATE_HIT * bpm / 60.0
         # drum -> the newest pad held for it (one still in its GRACE wait
         # leaves the one before it playing, so a roll never skips a step)
         newest = {}                               # drum -> (press counter, pad)
@@ -659,7 +668,9 @@ class Brain:
                 # first hit: now if pressed up to a quarter step after a grid
                 # point (a slightly late hit isn't a step late), else the next one
                 pressed = self.clock.bpm_beat(min(now, stamps.get(name, now)))[1]
-                if pressed - grid > 0.25 * rate + 1e-6:
+                # 4.26: at most LATE_HIT late (a quarter step of a 1/4 roll
+                # was ~110 ms: a clearly late first kick)
+                if pressed - grid > min(0.25 * rate, late_beats) + 1e-6:
                     self.drum_last[drum] = grid
                     continue
             elif self.drum_free.get(drum):
@@ -683,7 +694,7 @@ class Brain:
                 # close to the last hit would flam, so skip it
                 self.drum_last[drum] = grid
                 continue
-            elif beat - grid > 0.25 * rate + 1e-6:    # too late for this step: skip it
+            elif beat - grid > min(0.25 * rate, late_beats) + 1e-6:   # too late for this step: skip it
                 self.drum_last[drum] = grid
                 continue
             self.drum_last[drum] = grid

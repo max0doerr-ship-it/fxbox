@@ -974,6 +974,38 @@ def test_quit_closes_only_fxbox_windows():
     assert hub.close_app_windows() == 0 or os.name == "nt"
 
 
+def test_linked_hits_go_early_for_serato():
+    """4.26: with Link, hits leave LINK_AHEAD early (Serato plays a Sampler
+    hit an audio buffer after the note), so they land with the music."""
+    class FakeLink:
+        def peers(self): return 1
+        def tempo_beat(self): return 120.0, 8.0
+    ck = se.Clock(link=FakeLink(), bpm=120.0)
+    ck.pref = "auto"
+    if not ck.linked():
+        return
+    now = time.perf_counter()
+    _, beat = ck.bpm_beat(now)
+    assert abs(beat - (8.0 + se.LINK_AHEAD * 2)) < 0.01, beat
+
+
+def test_late_press_isnt_a_late_hit():
+    """4.26: a 1/4 pad pressed well after the beat waits for the next beat
+    instead of firing a clearly late first hit."""
+    for late, first in ((0.03, 0.06), (0.09, 1.0)):     # seconds late -> first hit (beats)
+        c, b, out = brain(se.PADS)
+        b.clock.anchor = 50000.0
+        t0 = 50000.0 + late
+        pad = se.PADS.index("KICK 1/4")
+        c.pad(pad, True, "lpd8"); c.stamps["KICK 1/4"] = t0
+        t, hits = t0, []
+        while t < 50001.5:
+            n = len(out); b.tick(t)
+            hits += [(t - 50000.0) * 2 for m in out[n:] if m == ("note_on", 13, 51, 127)]
+            t += 0.002
+        assert hits and abs(hits[0] - first) < 0.02, (late, hits)
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}
