@@ -12,8 +12,13 @@ VERSION 4.22  (7 Dec 2026)  -  KEY knob, tighter kick
     (Serato's Sampler can't be retuned over MIDI, so KEY moves the
     track, not the drums.)
   - FX DECK moved to K4 (it was free).
-  - New kick sound: much less sub boom, a shorter tail and a click on
-    the front, so it punches over a house kick instead of muddying it.
+  - Pad 4 is now KICK 1/32 instead of ECHO OUT (your GRV6 already has
+    echo out), so the kick row goes 1/4, 1/8, 1/16, 1/32 like the snare
+    row, and pad 4 lights bright red. PANIC is still pads 4 + 8 hit
+    together. ECHO OUT is still in Customize if you want it back. The
+    LPD8 gets the new colour by itself; press PROGRAM + pad 1 to see it.
+  - Kick sound: the same kick with a bit less sub boom and a slightly
+    shorter tail, so it isn't overpowering under a house track.
     Drag the new "fxbox kick.wav" onto Serato's Sampler slot 2 once
     (Show files in Setup). The old one is kept as
     "fxbox kick (old deep).wav".

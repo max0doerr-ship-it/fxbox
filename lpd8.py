@@ -38,9 +38,9 @@ PAD_CHANNEL = 10
 RED = (255, 0, 0)
 OFF = (0, 0, 0)
 # program 1, effect pads: dim colour at rest, bright white while held
-# kick row (pads 1-3) red, getting brighter as it gets faster; pad 4 echo out
-# blue; snare row (pads 5-8) amber, getting brighter
-FX_REST = [(70, 0, 0), (130, 0, 0), (200, 10, 0), (0, 40, 120),
+# kick row (pads 1-4) red, getting brighter as it gets faster; snare row
+# (pads 5-8) amber, getting brighter
+FX_REST = [(70, 0, 0), (130, 0, 0), (200, 10, 0), (255, 30, 10),
            (60, 35, 0), (110, 65, 0), (170, 100, 0), (230, 140, 0)]
 FX_HIT = [(255, 255, 255)] * 8
 # program 2, stem pads: stem colour while playing, red while it's out

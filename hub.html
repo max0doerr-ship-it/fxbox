@@ -781,7 +781,7 @@ function render() {
     $("installCable").classList.toggle("hidden", !!s.serato_port || !!cab.driver);
     $("installCable").disabled = !!cab.installing;
     check("ckLpd", m.connected.length > 0, m.connected.length ? m.connected.join(", ") : (m.error || "plug it in, it's found by itself"));
-    const lit = s.settings.lights_done === 6;
+    const lit = s.settings.lights_done === 7;
     check("ckLights", lit, lit ?
       "PROGRAM + pad 1 = effects · PROGRAM + pad 2 = stems (NOTE or CC, either works)" :
       s.settings.lights_done ? "press Set up again for the new drum pad colours" : "once: lets the stem pads stay lit", !!s.settings.lights_done);

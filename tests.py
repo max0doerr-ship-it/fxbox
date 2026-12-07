@@ -385,7 +385,7 @@ def test_drum_volume_knobs():
 
 def test_panic_only_together():
     """PANIC needs pads 4 + 8 hit together; holding pad 8 (SNARE 1/32) and
-    hitting pad 4 (ECHO OUT) later is just playing. PANIC never fires a snare."""
+    hitting pad 4 (KICK 1/32) later is just playing. PANIC never fires a snare."""
     c, b, out = brain(se.PADS)
     t = time.perf_counter()
     c.pad(3, True, "lpd8"); c.pad(7, True, "virtual")
@@ -398,7 +398,7 @@ def test_panic_only_together():
     c2.pad(7, True, "lpd8")
     time.sleep(fx.PANIC_WINDOW + 0.05)
     c2.pad(3, True, "lpd8")
-    assert not c2.panic_at and {"SNARE 1/32", "ECHO OUT"} <= set(c2.snapshot())
+    assert not c2.panic_at and {"SNARE 1/32", "KICK 1/32"} <= set(c2.snapshot())
 
 
 def test_settings_migrate():
@@ -407,12 +407,19 @@ def test_settings_migrate():
     s = dict(hub.DEFAULTS, fx_pads=list(hub.OLD_DEFAULT_PADS), lights_done=6,
              colours={"fx_rest": list(hub.OLD_DEFAULT_FX_REST), "stem_rest": ["#123456"] * 8})
     s = hub.migrate(s)
-    assert s["fx_pads"] is None and s["lights_done"] is False and s["migrated"] == 15
+    assert s["fx_pads"] is None and s["lights_done"] is False and s["migrated"] == 22
     assert s["colours"]["fx_rest"][4] != "#006e32" and s["colours"]["stem_rest"] == ["#123456"] * 8
     mine = dict(hub.DEFAULTS, fx_pads=["ECHO"] * 8)
     assert hub.migrate(mine)["fx_pads"] == ["ECHO"] * 8          # changed by hand: kept
     s["fx_pads"] = list(hub.OLD_DEFAULT_PADS)
     assert hub.migrate(s)["fx_pads"] == hub.OLD_DEFAULT_PADS      # only once
+    # 4.22: 4.15's default pads and pad 4's blue move to KICK 1/32
+    old = dict(hub.DEFAULTS, migrated=15, colours={"fx_rest": ["#460000"] * 3 + ["#002878"] + ["#3c2300"] * 4},
+               fx_pads=["KICK 1/4", "KICK 1/8", "KICK 1/16", "ECHO OUT",
+                        "SNARE 1/4", "SNARE 1/8", "SNARE 1/16", "SNARE 1/32"])
+    old = hub.migrate(old)
+    assert old["fx_pads"] is None and old["colours"]["fx_rest"][3] != "#002878" and old["migrated"] == 22
+    assert se.PADS[3] == "KICK 1/32"
 
 
 def test_old_pads_carry_over():

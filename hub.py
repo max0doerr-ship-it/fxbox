@@ -184,7 +184,7 @@ def migrate(s):
     """Settings that are just an older version's defaults become the new
     defaults (once; anything changed by hand is kept)."""
     if s.get("migrated", 0) >= 15:
-        return s
+        return migrate22(s)
     if s.get("fx_pads") == OLD_DEFAULT_PADS:
         s["fx_pads"] = None
         log.info("old default pads -> 4.15 drum pads")
@@ -195,6 +195,25 @@ def migrate(s):
         s["lights_done"] = False          # sends the new colours to the LPD8
         log.info("old default pad colours -> 4.15 drum colours")
     s["migrated"] = 15
+    return migrate22(s)
+
+
+def migrate22(s):
+    """4.22: pad 4 is KICK 1/32 (ECHO OUT went: the GRV6 has echo out).
+    Pads saved as 4.15's default and pad 4's old blue colour move on."""
+    if s.get("migrated", 0) >= 22:
+        return s
+    old_pads = ["KICK 1/4", "KICK 1/8", "KICK 1/16", "ECHO OUT",
+                "SNARE 1/4", "SNARE 1/8", "SNARE 1/16", "SNARE 1/32"]
+    if s.get("fx_pads") == old_pads:
+        s["fx_pads"] = None
+    cols = s.get("colours")
+    if isinstance(cols, dict) and isinstance(cols.get("fx_rest"), list) and len(cols["fx_rest"]) == 8 \
+            and str(cols["fx_rest"][3]).lower() == "#002878":
+        import lpd8
+        cols["fx_rest"][3] = lpd8.default_colours()["fx_rest"][3]
+    s["migrated"] = 22
+    log.info("settings: pad 4 is KICK 1/32 now")
     return s
 
 
@@ -223,7 +242,7 @@ def save_settings(s):
 # MIDI: finds the LPD8 and reconnects when it's plugged in later
 # --------------------------------------------------------------------------
 
-LIGHTS_VERSION = 6     # settings "lights_done": 5 = program 1 effects, 2 stems (4.10), 6 = drum colours (4.15)
+LIGHTS_VERSION = 7     # settings "lights_done": 5 = program 1 effects, 2 stems (4.10), 6 = drum colours (4.15), 7 = pad 4 KICK 1/32 red (4.22)
 
 
 class Midi:

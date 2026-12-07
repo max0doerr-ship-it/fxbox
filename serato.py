@@ -35,7 +35,7 @@ import fxbox as fx
 # Effect pads 1-8 (LPD8 program 1). The hub's Customize panel can change them.
 # Default: RMX-style drums. Top row = snare, bottom row = kick, slow to fast
 # left to right: slide across a row for a build-up. Pad 4 = ECHO OUT.
-PADS = ["KICK 1/4", "KICK 1/8", "KICK 1/16", "ECHO OUT",
+PADS = ["KICK 1/4", "KICK 1/8", "KICK 1/16", "KICK 1/32",
         "SNARE 1/4", "SNARE 1/8", "SNARE 1/16", "SNARE 1/32"]
 CLASSIC_PADS = ["ECHO", "REVERB", "ROLL", "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
 LOOPS = {"LOOP 1": 1, "LOOP 2": 2, "LOOP 4": 4, "LOOP 8": 8}
