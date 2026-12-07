@@ -858,6 +858,35 @@ def test_key_knob():
     assert 'static_value="Up"' in serato_preset.build_xml() and "key_shift" in serato_preset.build_xml()
 
 
+def test_update_frees_tagged_samples():
+    """4.23: Serato tags samples/*.wav; Update puts the shipped file back
+    (keeping a copy) instead of refusing to update."""
+    import shutil, subprocess, tempfile
+    import hub
+    if shutil.which("git") is None:
+        return
+    d = tempfile.mkdtemp()
+    try:
+        run = lambda *a: subprocess.run(["git", *a], cwd=d, capture_output=True, check=True)
+        run("init", "-q"); run("config", "user.email", "t@t"); run("config", "user.name", "t")
+        os.makedirs(os.path.join(d, "samples"))
+        with open(os.path.join(d, "samples", "k.wav"), "wb") as f:
+            f.write(b"RIFFshipped")
+        run("add", "-A"); run("commit", "-qm", "x")
+        with open(os.path.join(d, "samples", "k.wav"), "ab") as f:
+            f.write(b"serato tags")
+        old = hub.HERE
+        hub.HERE = d
+        try:
+            hub.free_samples()
+        finally:
+            hub.HERE = old
+        assert open(os.path.join(d, "samples", "k.wav"), "rb").read() == b"RIFFshipped"
+        assert open(os.path.join(d, "samples", "before update", "k.wav"), "rb").read().endswith(b"serato tags")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}

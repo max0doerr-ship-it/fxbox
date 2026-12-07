@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.22"
+VERSION = "4.23"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 # UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the
@@ -1220,6 +1220,7 @@ def do_update(progress=lambda step, text, frac=None: None):
         code, old = git("rev-parse", "HEAD")
     except FileNotFoundError:
         return "Couldn't update: Git isn't installed on this computer", False
+    free_samples()
     code, out = git("pull", "--ff-only", timeout=180)
     log.info("git pull (exit %s): %s", code, out[-1000:])
     if code != 0:
@@ -1264,6 +1265,29 @@ def do_update(progress=lambda step, text, frac=None: None):
         f.write(old)
     _, msg = git("log", "-1", "--format=%s", "HEAD")
     return f"Updated to: {msg}", True
+
+
+def free_samples():
+    """Serato writes its own tags into a sample once it's in the Sampler, so
+    git sees samples/*.wav as changed and refuses to update (4.22 hit this).
+    Keep a copy of each changed sample in samples/before update/, then put
+    the shipped one back so the update can go through."""
+    try:
+        code, out = git("-c", "core.quotepath=off", "diff", "--name-only", "--", "samples")
+        changed = [l.strip() for l in out.splitlines() if code == 0 and l.strip()]
+        if not changed:
+            return
+        import shutil
+        keep = os.path.join(HERE, "samples", "before update")
+        os.makedirs(keep, exist_ok=True)
+        for rel in changed:
+            src = os.path.join(HERE, rel)
+            if os.path.isfile(src):
+                shutil.copy2(src, os.path.join(keep, os.path.basename(rel)))
+            git("checkout", "--", rel)
+        log.info("update: put back the shipped samples Serato had tagged: %s", ", ".join(changed))
+    except Exception as e:
+        log.warning("update: couldn't free the samples: %s", e)
 
 
 ROLLBACK_PATH = os.path.join(HERE, "update_rollback.txt")
