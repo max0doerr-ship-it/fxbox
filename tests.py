@@ -932,6 +932,33 @@ def test_knob_flicker_leaves_pads_alone():
     assert hits == [0.0, 1.0, 2.0] or hits == [0.0, 1.0], hits     # on the beat, stops after letting go
 
 
+def test_no_double_hits_when_turning_rate():
+    """4.25: Max heard 1/4 and 1/8 rolls play twice ("samples playing
+    twice"). Turning RATE and letting go made the roll snap back onto the
+    beat with a hit right on top of the last one. Every turn of the knob,
+    at any moment, must leave hits at least half a step apart."""
+    for pad_name in ("SNARE 1/4", "SNARE 1/8"):
+        step_len = se.DRUM_PADS[pad_name][1]
+        for target in (0.0, 0.2, 0.6, 0.8, 1.0):
+            for start in (1.0, 1.37, 1.88):
+                c, b, out = brain(se.PADS)
+                b.clock.anchor = 50000.0
+                kr = se.KNOB_NAMES.index("SNARE RATE")
+                c.knob(kr, 0.5)
+                pad = se.PADS.index(pad_name)
+                c.pad(pad, True, "lpd8"); c.stamps[pad_name] = 50000.0
+                hits, t = [], 50000.0
+                while t < 50004.0:                       # 8 beats at 120
+                    beat = (t - 50000.0) * 2
+                    if beat >= start:                    # a half-second turn
+                        c.knob(kr, 0.5 + (target - 0.5) * min(1.0, (beat - start) / 0.9))
+                    n = len(out); b.tick(t)
+                    hits += [beat for m in out[n:] if m == ("note_on", 13, 50, 127)]
+                    t += 0.002
+                gaps = [y - x for x, y in zip(hits, hits[1:])]
+                assert min(gaps) > 0.45 * step_len / 2, (pad_name, target, start, hits)
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}

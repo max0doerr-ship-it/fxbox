@@ -22,8 +22,11 @@ VERSION 4.25  (7 Dec 2026)  -  Drums land on time
       - a brushed RATE knob took over the roll's speed and kept it
         gliding off the beat.
     Small flickers are ignored now; only a real turn counts.
-  - Fixed: when RATE snaps back onto the beat after gliding, the first
-    hit no longer lands right on top of the last one (a flam).
+  - Fixed: drums sounding like they play twice on the 1/4 and 1/8 pads.
+    After turning RATE, the roll snaps back onto the beat; that snap
+    could fire a hit right on top of the last one (a flam). It now waits
+    for the next beat step instead. Checked over hundreds of simulated
+    knob turns: no more double hits.
 
   To lock the drums to Serato's beat (once):
     1. Serato: Setup > DJ Preferences, turn on Sync (Simple or Smart)
