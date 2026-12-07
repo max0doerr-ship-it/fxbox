@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.24"
+VERSION = "4.25"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 # UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the
@@ -374,6 +374,11 @@ class Hub:
                     with self.lock:
                         self._close()
                         self.running = False
+                peers = self.link.peers() if self.link else 0
+                if peers != getattr(self, "_peers_seen", None):
+                    self._peers_seen = peers
+                    log.info("Link: %s", f"locked to Serato ({peers} app(s) linked)" if peers
+                             else "not linked (drums use the typed / tapped BPM)")
                 with self.lock:
                     dead = self.want_running and not self._alive()
                     if not dead:
@@ -542,10 +547,14 @@ class Hub:
                 progress("restart", "Restarting fxbox on the new version")
                 shutdown(True)
             else:
-                if resume:
-                    self.start()         # no new version: carry on where it was
                 self.upd = {"step": "error" if msg.startswith("Couldn't") else "uptodate",
                             "text": msg, "frac": None, "from": VERSION}
+                if resume:
+                    try:
+                        self.start()     # no new version: carry on where it was
+                    except Exception:
+                        log.error("starting again after update: %s", traceback.format_exc())
+                    log.info("update didn't restart fxbox: carrying on (%s)", msg)
         progress("download", "Getting ready")
         threading.Thread(target=run, daemon=True, name="update").start()
 
@@ -816,8 +825,9 @@ class Hub:
                                     "(BUILD and ECHO OUT use it)"})
             elif self.link.peers() == 0:
                 out.append({"level": "warn",
-                            "text": "Serato BPM not detected – click Link at the top left of "
-                                    "Serato, or use TAP / type the BPM (BUILD and ECHO OUT use it)"})
+                            "text": "Not linked to Serato, so the drums won't land on Serato's beat. "
+                                    "In Serato click Link (top left), then press LINK on the playing "
+                                    "deck. Or press TAP on the beat a few times."})
         b = self.brain
         if b is not None and b.last_error and time.time() - b.last_error[0] < 10:
             out.append({"level": "error", "text": "Something went wrong inside fxbox, it keeps "
@@ -1522,6 +1532,21 @@ def brand_taskbar(seconds=25):
         log.info("taskbar branding skipped: %s", e)
 
 
+def fine_timer():
+    """Windows wakes sleeping threads only every 15.6 ms by default, so a drum
+    hit could land up to 15 ms late (a 1/32 roll at 134 BPM is 56 ms apart:
+    that's audibly off). Ask Windows for 1 ms timing while fxbox runs (the
+    same thing DJ and audio apps do)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        if ctypes.windll.winmm.timeBeginPeriod(1) == 0:
+            log.info("timer: 1 ms (drum hits land on time)")
+    except Exception as e:
+        log.info("timer: couldn't set 1 ms timing: %s", e)
+
+
 def already_running(port):
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(0.3)
@@ -1569,6 +1594,7 @@ def main():
     # audio gets the CPU quickly: switch threads more often, and keep Python's
     # garbage collector from pausing in the middle of an audio block
     sys.setswitchinterval(0.001)
+    fine_timer()
     import gc
     gc.collect()
     gc.freeze()

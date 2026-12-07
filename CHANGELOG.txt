@@ -3,6 +3,30 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.25  (7 Dec 2026)  -  Drums land on time
+--------------------------------------------------
+  - Fixed: drum hits could land up to 15 ms late. Windows only wakes
+    programs every 15.6 ms unless asked; fxbox now asks for 1 ms timing
+    (like DJ and audio apps do), so rolls are tight.
+  - When fxbox isn't linked to Serato it now says so plainly at the top:
+    the drums then follow the typed BPM and can't know where Serato's
+    beat is, so they drift off. Link fixes it (see below), or TAP on
+    the beat a few times.
+  - The log notes when Link connects or drops, so timing problems can be
+    traced.
+  - Fixed: after an Update that couldn't go through, fxbox didn't always
+    start again by itself.
+
+  To lock the drums to Serato's beat (once):
+    1. Serato: Setup > DJ Preferences, turn on Sync (Simple or Smart)
+       and Snap to Beatgrid.
+    2. Click Link at the top left of Serato.
+    3. Press LINK (the SYNC button) on the deck that's playing.
+    4. If Windows ever asks whether Python may use the network, click
+       Allow (Link uses it, even on one laptop).
+    The Link light at the top of fxbox turns green when it's working.
+
+
 VERSION 4.24  (7 Dec 2026)  -  RATE follows the direction you turn
 --------------------------------------------------------------------
   - RATE no longer cares where the knob sits. During a roll, turn it up
