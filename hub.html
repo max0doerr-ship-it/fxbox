@@ -1115,6 +1115,7 @@ $("ovClose").onclick = () => showUpdate(null);
 if (recalled()) showUpdate({step: "restart", text: "Restarting fxbox on the new version"});
 holdToConfirm($("quit"), 1200, () => true, async () => {
   await fetch("/api/quit", {method: "POST", body: "{}"}).catch(() => {});
+  window.close();     // its own app window closes (fxbox also closes it from its side)
   document.body.innerHTML = '<div class="wrap"><h2>fxbox is closed.</h2><p style="color:#8a8f99">Start it again from the fxbox icon on your desktop.</p></div>';
 }, "Hold Quit to close fxbox fully");
 $("setupToggle").onclick = () => { $("seratoCard").classList.toggle("open"); render(); };

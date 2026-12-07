@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.25"
+VERSION = "4.26"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 # UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the
@@ -1437,6 +1437,48 @@ def open_app(url):
 APP_ID = "fxbox.app"
 
 
+def is_app_window(title, cls):
+    """An fxbox app window (Edge/Chrome --app), not a normal browser window
+    that happens to show fxbox in a tab: those carry the browser's name."""
+    t = (title or "").strip().lower()
+    return (cls or "").startswith("Chrome_WidgetWin") and t.startswith("fxbox") and \
+        not any(b in t for b in ("microsoft edge", "google chrome", "chrome", " - "))
+
+
+def close_app_windows():
+    """4.26: Quit closes fxbox's own window too (Windows only). Asks each
+    fxbox app window to close, the same as clicking its X."""
+    if os.name != "nt":
+        return 0
+    closed = 0
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        found = []
+        EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def each(hwnd, _):
+            if user32.IsWindowVisible(hwnd):
+                title = ctypes.create_unicode_buffer(256)
+                user32.GetWindowTextW(hwnd, title, 256)
+                cls = ctypes.create_unicode_buffer(64)
+                user32.GetClassNameW(hwnd, cls, 64)
+                if is_app_window(title.value, cls.value):
+                    found.append(hwnd)
+            return True
+
+        user32.EnumWindows(EnumProc(each), 0)
+        for hwnd in found:
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)      # WM_CLOSE
+            closed += 1
+        if closed:
+            log.info("quit: closed %d fxbox window(s)", closed)
+    except Exception as e:
+        log.info("quit: couldn't close the window: %s", e)
+    return closed
+
+
 def brand_taskbar(seconds=25):
     """Windows only: give the fxbox window its own taskbar button with the
     fxbox icon and name, instead of grouping it under Edge or Chrome. Pinning
@@ -1609,6 +1651,8 @@ def main():
         hub.stop()
         hub.release_cable()
         hub.midi.stop.set()
+        if not and_restart:
+            close_app_windows()            # Quit: the fxbox window goes too
         srv.shutdown()
         done.set()
 

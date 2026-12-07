@@ -959,6 +959,21 @@ def test_no_double_hits_when_turning_rate():
                 assert min(gaps) > 0.45 * step_len / 2, (pad_name, target, start, hits)
 
 
+def test_quit_closes_only_fxbox_windows():
+    """4.26: Quit closes fxbox's own app window, never a normal browser
+    window that has fxbox open in a tab."""
+    import hub
+    ok = hub.is_app_window
+    assert ok("fxbox", "Chrome_WidgetWin_1")
+    assert ok("fxbox cheat sheet", "Chrome_WidgetWin_1")
+    assert not ok("fxbox - Personal - Microsoft Edge", "Chrome_WidgetWin_1")
+    assert not ok("fxbox and 3 more pages - Microsoft Edge", "Chrome_WidgetWin_1")
+    assert not ok("fxbox - Google Chrome", "Chrome_WidgetWin_1")
+    assert not ok("YouTube", "Chrome_WidgetWin_1")
+    assert not ok("fxbox", "Notepad")
+    assert hub.close_app_windows() == 0 or os.name == "nt"
+
+
 TESTS = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
 # the slow ones: they render seconds of audio through the demo engine
 SLOW = {"test_beat_finder", "test_every_pad", "test_knobs_extremes", "test_render"}

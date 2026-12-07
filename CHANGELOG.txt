@@ -3,6 +3,12 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.26  (7 Dec 2026)  -  Quit closes the window
+-----------------------------------------------------
+  - Holding Quit now closes the fxbox window too, instead of leaving an
+    empty "fxbox is closed" page open. Only fxbox's own window closes,
+    never a normal Edge or Chrome window.
+
 VERSION 4.25  (7 Dec 2026)  -  Drums land on time
 --------------------------------------------------
   - Fixed: drum hits could land up to 15 ms late. Windows only wakes
