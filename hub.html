@@ -373,6 +373,10 @@
   .czpad select { width: 100%; height: 30px; background: var(--field); border: 1px solid var(--edge2); border-radius: 8px; padding: 0 6px; font-weight: 700; font-size: 12px; }
   .czpad .nm { font-weight: 800; font-size: 13px; height: 30px; display: flex; align-items: center; }
   .czpad .cols { display: flex; gap: 6px; }
+  .czpad .tg { display: flex; border: 1px solid var(--edge2); border-radius: 8px; overflow: hidden; }
+  .czpad .tg button { flex: 1; height: 24px; border: 0; background: var(--field); color: var(--faint); font-weight: 800; font-size: 10.5px; letter-spacing: .06em; cursor: pointer; }
+  .czpad .tg button.sel { background: var(--text); color: #15171b; }
+  .czpad .tg button:disabled { cursor: default; }
   .czpad label { flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--faint); font-weight: 700; letter-spacing: .04em; min-width: 0; }
   .czpad input[type=color] { width: 100%; height: 26px; border: 1px solid var(--edge2); border-radius: 7px; background: none; padding: 1px; cursor: pointer; }
   .czsub { margin: 18px 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .04em; }
@@ -966,6 +970,7 @@ const STEM_LABELS = ["R VOCALS", "R MELODY", "R BASS", "R DRUMS", "L VOCALS", "L
 function czOpen() {
   const st = (S && S.settings) || {};
   CZ = {pads: [...(st.fx_pads || CFG.defaultPads)], knobs: [...(st.fx_knobs || CFG.defaultKnobs)],
+        toggle: Array.isArray(st.fx_toggle) && st.fx_toggle.length === 8 ? [...st.fx_toggle] : Array(8).fill(true),
         colours: JSON.parse(JSON.stringify(st.colours || CFG.defaultColours))};
   czTab = S && S.layout === "stems" ? "stems" : "fx";
   czRender(); $("cz").classList.remove("hidden");
@@ -983,11 +988,20 @@ function czRender() {
     const job = czTab === "fx"
       ? `<select>${CFG.actions.map(a => `<option${a === CZ.pads[place(i)] ? " selected" : ""}>${esc(a)}</option>`).join("")}</select>`
       : `<div class="nm">${esc(STEM_LABELS[place(i)].replace("L ", "Deck 1 ").replace("R ", "Deck 2 ").toLowerCase().replace(/^d/, "D"))}</div>`;
-    d.innerHTML = `<div class="n">PAD ${i + 1}<i></i></div>${job}
+    const isLoop = czTab === "fx" && (CFG.loopPads || []).includes(CZ.pads[place(i)]);
+    const tog = czTab === "fx" ? `<div class="tg" title="TOGGLE: tap on, tap again off. HOLD: only while you hold the pad.">
+        <button data-t="1" class="${CZ.toggle[place(i)] || isLoop ? "sel" : ""}"${isLoop ? " disabled" : ""}>TOGGLE</button>
+        <button data-t="0" class="${CZ.toggle[place(i)] || isLoop ? "" : "sel"}"${isLoop ? " disabled" : ""}>HOLD</button></div>` : "";
+    d.innerHTML = `<div class="n">PAD ${i + 1}<i></i></div>${job}${tog}
       <div class="cols"><label>RESTING<input type="color" value="${r}"></label><label>${hl.toUpperCase()}<input type="color" value="${h}"></label></div>`;
     const sel = d.querySelector("select");
     if (sel) { sel.title = CFG.padHelp[sel.value] || "";
-      sel.onchange = () => { CZ.pads[place(i)] = sel.value; sel.title = CFG.padHelp[sel.value] || ""; czHelp(sel.value); }; }
+      sel.onchange = () => { CZ.pads[place(i)] = sel.value; czRender(); czHelp(sel.value); }; }
+    d.querySelectorAll(".tg button").forEach(b => b.onclick = () => {
+      CZ.toggle[place(i)] = b.dataset.t === "1"; czRender();
+      $("czHelp").innerHTML = CZ.toggle[place(i)]
+        ? "<b>TOGGLE</b>: tap once to switch it on, tap again to switch it off. Tapping another pad of the same type (another kick speed, say) switches this one off first."
+        : "<b>HOLD</b>: plays only while you hold the pad, like before."; });
     const [ci, ch] = d.querySelectorAll("input");
     ci.oninput = () => { CZ.colours[rk][ci0] = ci.value; d.style.setProperty("--r", ci.value); };
     ch.oninput = () => { CZ.colours[hk][ci0] = ch.value; };
@@ -1013,15 +1027,15 @@ function czKnobHelp(job) {
 }
 function czHelp(action) {
   $("czHelp").innerHTML = action ? `<b>${esc(action)}</b>: ${esc(CFG.padHelp[action] || "")}` : czTab === "fx"
-    ? "Pick what each effect pad and knob does. Drum pads (SNARE / KICK 1/4 to 1/32) play while held at that speed: slide to faster pads to build up. Their volume is the SNARE / KICK VOLUME knob. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
+    ? "Pick what each effect pad and knob does, and whether a pad is TOGGLE (tap on, tap again off) or HOLD (only while held). Tapping a second toggle pad of the same type switches the first one off: tap KICK 1/4, then KICK 1/8, and the kick jumps to 1/8. Their volume is the SNARE / KICK VOLUME knob. Colours are for LPD8 program 1 (PROGRAM + pad 1)."
     : "Stem pads are fixed: one row per deck. Colours are for LPD8 program 2 (PROGRAM + pad 2): resting while the stem plays, the other while it's out.";
 }
 $("czOpen").onclick = czOpen;
 $("czCancel").onclick = () => $("cz").classList.add("hidden");
 $("czTabs").onclick = e => { const v = e.target.closest("button")?.dataset.v; if (v) { czTab = v; czRender(); } };
-$("czReset").onclick = () => { CZ = {pads: [...CFG.defaultPads], knobs: [...CFG.defaultKnobs], colours: JSON.parse(JSON.stringify(CFG.defaultColours))}; czRender(); };
+$("czReset").onclick = () => { CZ = {pads: [...CFG.defaultPads], knobs: [...CFG.defaultKnobs], toggle: Array(8).fill(true), colours: JSON.parse(JSON.stringify(CFG.defaultColours))}; czRender(); };
 $("czSave").onclick = async () => {
-  await api("/api/settings", {fx_pads: CZ.pads, fx_knobs: CZ.knobs, colours: CZ.colours});
+  await api("/api/settings", {fx_pads: CZ.pads, fx_knobs: CZ.knobs, fx_toggle: CZ.toggle, colours: CZ.colours});
   await act("/api/lpd8_lights");
   $("cz").classList.add("hidden");
 };

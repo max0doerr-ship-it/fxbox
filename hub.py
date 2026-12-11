@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_PATH = os.path.join(HERE, "settings.json")
 LOG_PATH = os.path.join(HERE, "fxbox.log")
 PORT = 8765
-VERSION = "4.28"
+VERSION = "4.29"
 
 # Logging comes first, so even a missing package ends up in fxbox.log.
 # UTF-8 (arrows and names show right), and it never grows past ~1.5 MB: the
@@ -153,6 +153,7 @@ DEFAULTS = {
     "vertical": False,       # LPD8 turned with the pads at the top
     "keep_stems": True,      # new song on a deck: keep its out stems out (lights stay right), else reset them
     "fx_pads": None,         # the 8 effect pads (None = fxbox's default layout)
+    "fx_toggle": None,       # per effect pad: True = tap on / tap off, False = hold (None = all toggle)
     "fx_knobs": None,        # the 8 knobs' jobs (None = fxbox's default: drum volume / speed)
     "colours": None,         # LPD8 pad colours (None = fxbox's defaults)
     "migrated": 0,           # settings brought up to this version (15 = 4.15)
@@ -413,15 +414,28 @@ class Hub:
         ok = isinstance(p, list) and len(p) == 8 and all(n in se.ACTIONS for n in p)
         return list(p) if ok else list(se.PADS)
 
+    def fx_toggles(self):
+        """Which effect pads (by index) tap on / tap off."""
+        return se.toggle_pads(self.fx_pads(), self.settings.get("fx_toggle"))
+
+    def _pads_now(self):
+        """(pad names, toggle pads) for the layout the pads are on now."""
+        if self.settings.get("layout", "fx") != "fx":
+            return list(se.STEM_PADS), set()
+        return self.fx_pads(), self.fx_toggles()
+
     def fx_knobs(self):
         k = self.settings.get("fx_knobs")
         ok = isinstance(k, list) and len(k) == 8 and all(n in se.KNOB_ACTIONS for n in k)
         return list(k) if ok else list(se.KNOB_NAMES)
 
     def _new_controls(self):
-        pads = se.STEM_PADS if self.settings.get("layout", "fx") != "fx" else self.fx_pads()
+        pads, toggles = self._pads_now()
         knobs = self.fx_knobs()
-        return fx.Controls(pads, knobs, [se.KNOB_START.get(n, 1.0) for n in knobs])
+        c = fx.Controls(pads, knobs, [se.KNOB_START.get(n, 1.0) for n in knobs])
+        c.toggles = toggles
+        c.group_of = se.pad_group
+        return c
 
     def layout(self):
         """Pad and knob names for the pages."""
@@ -654,11 +668,7 @@ class Hub:
             return
         with self.lock:
             self.settings["layout"] = layout
-            c = self.controls
-            with c.lock:
-                c.pad_names = list(se.STEM_PADS if layout != "fx" else self.fx_pads())
-                c.owners.clear()
-                c.held.clear()
+            self.controls.set_pads(*self._pads_now())
             if self.brain is not None:
                 self.brain.layout = layout
             log.info("pads switched to %s", layout)
@@ -895,11 +905,16 @@ class Hub:
                 self.settings[k] = v
                 if self.settings.get("layout", "fx") == "fx":
                     with self.lock:
-                        c = self.controls
-                        with c.lock:
-                            c.pad_names = self.fx_pads()
-                            c.owners.clear()
-                            c.held.clear()
+                        self.controls.set_pads(*self._pads_now())
+                continue
+            if k == "fx_toggle":
+                if v is not None and not (isinstance(v, list) and len(v) == 8):
+                    continue
+                v = None if v is None else [bool(x) for x in v]
+                self.settings[k] = v
+                if self.settings.get("layout", "fx") == "fx":
+                    with self.lock:
+                        self.controls.set_pads(*self._pads_now())
                 continue
             if k == "fx_knobs":
                 if v is not None and not (isinstance(v, list) and len(v) == 8
@@ -1032,7 +1047,7 @@ def make_handler(hub, shutdown):
                            "padNotes": fx.PADS, "knobCCs": fx.KNOBS,
                            "padCCs": fx.PAD_CCS, "padProgs": fx.PAD_PROGS, "litCCs": fx.LIT_CCS,
                            "defaults": lay["defaults"], "actions": se.ACTIONS,
-                           "padHelp": se.PAD_HELP, "defaultPads": se.PADS,
+                           "padHelp": se.PAD_HELP, "defaultPads": se.PADS, "loopPads": list(se.LOOPS),
                            "knobActions": se.KNOB_ACTIONS, "knobHelp": se.KNOB_HELP,
                            "defaultKnobs": se.KNOB_NAMES, "presetVersion": se.PRESET_VERSION,
                            "defaultColours": lpd8.default_colours()}).encode()

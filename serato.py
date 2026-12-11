@@ -47,6 +47,29 @@ ACTIONS = list(DRUM_PADS) + ["ECHO", "REVERB", "ROLL", "LOOP 1", "LOOP 2", "LOOP
                              "BASS KILL", "ECHO OUT", "BUILD", "REVERSE", "DRUMS ONLY"]
 # pads from older versions -> what they are now
 OLD_PADS = {"SNARE ROLL": "SNARE 1/16", "SNARE BUILD": "SNARE 1/16", "KICK BUILD": "KICK 1/4"}
+# 4.29 toggles: effect pads tap on / tap off by default (Customize can set a
+# pad back to HOLD). A tap on another pad of the same type switches the first
+# one off: one kick speed at a time, one snare speed, one roll, and so on.
+LOOP_GROUPS = {"ROLL": "ROLL", "BUILD": "ROLL", "ECHO": "ECHO", "ECHO OUT": "ECHO",
+               "BASS KILL": "STEMS", "DRUMS ONLY": "STEMS"}
+
+
+def pad_group(name):
+    """The type of an effect pad: toggles of the same type switch each other off."""
+    if name in DRUM_PADS:
+        return DRUM_PADS[name][0]
+    return LOOP_GROUPS.get(name, name)
+
+
+def toggle_pads(names, modes=None):
+    """Which pads (by index) tap on / tap off. modes: 8 x True (toggle) /
+    False (hold), None = all toggle. LOOP pads always work their own way
+    (press on, press again off), so they're never in here."""
+    if not (isinstance(modes, list) and len(modes) == 8):
+        modes = [True] * 8
+    return {i for i, n in enumerate(names) if modes[i] and n not in LOOPS}
+
+
 STEM_WAIT = 0.03             # s: a stem pad going dark waits this long (mode-switch burst)
 GRACE = 0.05            # LOOP / SNARE wait this long, so PANIC (pads 4 + 8) can't start them
 # Drums (RMX style): Serato's Sampler plays the snare (slot 1) or kick
@@ -166,19 +189,19 @@ CHANNELS = [13, 14]                         # 0-based: MIDI channels 14 and 15
 PORT_NAMES = ["fxbox", "loopmidi", "loopback a", "loopback"]   # loopMIDI, or Windows 11's built-in loopback (fxbox sends into A, Serato listens on B)
 
 PAD_HELP = {
-    "ECHO": "Serato's echo (FX slot 1) while held.",
-    "REVERB": "Serato's reverb (FX slot 2) while held.",
-    "ROLL": "1/4-beat loop roll while held.",
-    "BASS KILL": "Takes the bass stem out while held.",
-    "ECHO OUT": "Echo on now, the track cuts out on the next beat and only the echo rings. Let go to bring it back.",
-    "BUILD": "8-bar build: roll keeps getting shorter while FX slot 3 rises. Let go to drop.",
-    "REVERSE": "Plays backwards while held, the track carries on underneath (Serato's censor).",
-    "DRUMS ONLY": "Vocals, melody and bass out while held, just the drums play.",
+    "ECHO": "Serato's echo (FX slot 1).",
+    "REVERB": "Serato's reverb (FX slot 2).",
+    "ROLL": "1/4-beat loop roll.",
+    "BASS KILL": "Takes the bass stem out.",
+    "ECHO OUT": "Echo on now, the track cuts out on the next beat and only the echo rings. Switch it off to bring the track back.",
+    "BUILD": "8-bar build: roll keeps getting shorter while FX slot 3 rises. Switch it off to drop.",
+    "REVERSE": "Plays backwards, the track carries on underneath (Serato's censor).",
+    "DRUMS ONLY": "Vocals, melody and bass out, just the drums play.",
 }
 for _n, (_d, _b) in DRUM_PADS.items():
     PAD_HELP[_n] = (f"{_d.capitalize()} (Sampler slot {1 if _d == 'SNARE' else 2}) every "
-                    f"{_n.split()[1]} note while held, on the beat. Slide to a faster pad to build up. "
-                    f"Volume: the {_d} VOLUME knob.")
+                    f"{_n.split()[1]} note, on the beat. Tap a faster {_d.lower()} pad to build up "
+                    f"(the slower one goes off). Volume: the {_d} VOLUME knob.")
 for _n, _b in LOOPS.items():
     PAD_HELP[_n] = f"{_b}-beat loop. Press: on. Press again: off."
 KNOB_HELP = {n: [f"deck {1 if n[0] == 'L' else 2} {n[2:].lower()}", "stem level (picks the deck)"]

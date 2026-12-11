@@ -173,6 +173,12 @@ class Controls:
         self.lock = threading.Lock()
         self.presses = {}           # effect name -> counter of its latest press
         self.down_at = {}           # (source, pad index) -> when it went down
+        # 4.29 toggles: pads (by index) that switch on with one tap and off
+        # with the next, instead of playing only while held. Pressing another
+        # toggle pad of the same type (group_of) switches the first one off.
+        self.toggles = set()
+        self.latched = set()        # effect names a toggle pad has switched on
+        self.group_of = lambda name: name
 
     def set_page(self, p):
         if 0 <= p < len(PAGE_ORDER):
@@ -199,6 +205,17 @@ class Controls:
                     if all(t is not None and now - t <= PANIC_WINDOW for t in others):
                         self._panic_locked()
                         return
+                toggle = i in self.toggles
+                if toggle and name in self.latched:
+                    # a second tap: off (this press's release does nothing)
+                    self.owners[key] = None
+                    self._unlatch_locked(name, now)
+                    return
+                if toggle:
+                    group = self.group_of(name)
+                    for other in [n for n in self.latched if n != name and self.group_of(n) == group]:
+                        self._unlatch_locked(other, now)     # same type: the old one goes off
+                    self.latched.add(name)
                 self.counter += 1
                 self.held[name] = self.counter
                 self.presses[name] = self.counter     # kept after letting go
@@ -210,9 +227,25 @@ class Controls:
             else:
                 name = self.owners.pop(key, None)
                 self.down_at.pop(key, None)
-                if name and name not in self.owners.values():
+                if name and name not in self.owners.values() and name not in self.latched:
                     self.held.pop(name, None)
                     self.stamps[name] = time.perf_counter()
+
+    def _unlatch_locked(self, name, now):
+        """A toggled-on effect goes off (unless a hold pad is still holding it)."""
+        self.latched.discard(name)
+        if name not in self.owners.values():
+            self.held.pop(name, None)
+            self.stamps[name] = now
+
+    def set_pads(self, names, toggles=()):
+        """New pad jobs (Customize / mode switch): everything is let go."""
+        with self.lock:
+            self.pad_names = list(names)
+            self.toggles = set(toggles)
+            self.owners.clear()
+            self.held.clear()
+            self.latched.clear()
 
     def _panic_locked(self):
         """Stop everything. Pads still being held stay silent until they're
@@ -220,6 +253,7 @@ class Controls:
         for k in self.owners:
             self.owners[k] = None
         self.held.clear()
+        self.latched.clear()
         self.stamps["__panic__"] = time.perf_counter()
         self.bypass = {self.knob_names.index(n) for n in ("FILTER", "CRUSH")
                        if n in self.knob_names}

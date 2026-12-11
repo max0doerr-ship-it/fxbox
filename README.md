@@ -62,13 +62,13 @@ The LPD8's own **NOTE / CC** buttons pick what the pads do (PROG CHNG does nothi
 
 Stems you take out stay out when you go back to NOTE. PANIC brings everything back. The knobs are the same in every mode. The effect pads work on the deck you last touched (a stem knob or stem pad), deck 1 to start with.
 
-**Effect pads (PROGRAM + pad 1, hold).** The default layout; change any pad in the hub's **Customize**:
+**Effect pads (PROGRAM + pad 1, toggle).** Tap a pad: its effect switches on. Tap it again: off. Tap another pad of the same type (another kick speed, another roll) and the first one switches off, so tapping KICK 1/4 then KICK 1/8 jumps the kick to 1/8. In **Customize** each pad can be set back to **HOLD** (plays only while held). The default layout; change any pad in **Customize**:
 
 | Top row | Pad 5 SNARE 1/4 | Pad 6 SNARE 1/8 | Pad 7 SNARE 1/16 | Pad 8 SNARE 1/32 |
 |---|---|---|---|---|
 | **Bottom row** | **Pad 1 KICK 1/4** | **Pad 2 KICK 1/8** | **Pad 3 KICK 1/16** | **Pad 4 KICK 1/32** |
 
-- **Drum pads (RMX style):** the snare or kick plays on the beat at that pad's speed while you hold it. For a build-up, hold 1/4 and slide across to 1/8, 1/16, 1/32: the newest pad held sets the speed, and it lasts as long as you play it. Let go for the drop. The drums play from Serato's Sampler: put `samples/fxbox snare.wav` in Sampler slot 1 and `samples/fxbox kick.wav` in slot 2 (or your own snare and kick), slots on Trigger. 
+- **Drum pads (RMX style):** the snare or kick plays on the beat at that pad's speed until you tap it again. For a build-up, tap 1/4, then 1/8, 1/16, 1/32: each tap moves the drum to the new speed. Tap the last pad again for the drop. Snare and kick are separate, so both can roll at once. (On HOLD pads it's the old way: hold and slide, let go for the drop.) The drums play from Serato's Sampler: put `samples/fxbox snare.wav` in Sampler slot 1 and `samples/fxbox kick.wav` in slot 2 (or your own snare and kick), slots on Trigger. 
 - **ECHO OUT** (in Customize; the GRV6 has its own echo out, so it's no longer a default pad): echo on straight away. On the next beat the track cuts out (all stems off) and only the echo rings. Let go to bring it back.
 - Also in Customize: **ECHO**, **REVERB**, **ROLL**, **LOOP 1 / 2 / 4 / 8** (press on, press again off), **BASS KILL**, **BUILD** (a roll that keeps getting shorter while FX slot 3 rises), **REVERSE** (censor), **DRUMS ONLY**.
 - **PANIC: pads 4 + 8 hit together.** Everything fxbox switched on in Serato goes off at once. Holding pad 8 and hitting pad 4 later doesn't count, so a snare 1/32 into an echo out is fine.

@@ -3,6 +3,25 @@ FXBOX CHANGELOG
 Newest changes at the top.
 
 
+VERSION 4.29  (11 Dec 2026)  -  Effect pads toggle
+--------------------------------------------------
+  - Effect pads are toggles now: tap a pad and its effect switches on,
+    tap it again and it switches off. No need to keep holding.
+  - Tapping a second pad of the same type switches the first one off.
+    Tap KICK 1/4, then KICK 1/8: the kick jumps to 1/8. Snare and kick
+    are different types, so both can roll at once. ROLL and BUILD
+    count as one type (both are rolls), so do ECHO and ECHO OUT, and
+    BASS KILL and DRUMS ONLY.
+  - Build-up: tap 1/4, 1/8, 1/16, 1/32 in turn, then tap the last one
+    again for the drop (the roll-out still follows the ROLLOUT knob).
+  - Customize has a TOGGLE / HOLD switch under every effect pad, if
+    you want a pad to play only while held, like before. LOOP pads
+    already worked as press on / press again off and stay that way.
+  - The on-screen LPD8 shows which pads are switched on. PANIC
+    (pads 4 + 8) switches every toggled pad off too.
+  - The real LPD8's pads still only light while pressed: the LPD8
+    can't be told to keep a pad lit, so look at the screen for what's on.
+
 VERSION 4.28  (7 Dec 2026)  -  RATE moves in locked steps
 ---------------------------------------------------------
   - The snare and kick RATE knobs no longer glide. They click between

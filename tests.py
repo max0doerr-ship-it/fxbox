@@ -255,10 +255,13 @@ def test_loop_pads():
     assert not note("LOOP8") and not b.state, out
 
 
-def drum_hits(presses, until, knobs=(("SNARE ROLLOUT", 0.0), ("KICK ROLLOUT", 0.0))):
+def drum_hits(presses, until, knobs=(("SNARE ROLLOUT", 0.0), ("KICK ROLLOUT", 0.0)), toggle=False):
     """Press / let go drum pads at beat times (120 BPM, beats at 100.0,
-    100.5 ...): presses = [(beat, pad, down)]. -> {drum: [beats of hits]}."""
+    100.5 ...): presses = [(beat, pad, down)]. -> {drum: [beats of hits]}.
+    toggle: the pads tap on / tap off (4.29's default) instead of hold."""
     c, b, out = brain(se.PADS)
+    if toggle:
+        c.toggles, c.group_of = se.toggle_pads(se.PADS), se.pad_group
     for name, v in knobs:
         c.knob(se.KNOB_NAMES.index(name), v)
     b.clock.anchor = 100.0
@@ -271,6 +274,9 @@ def drum_hits(presses, until, knobs=(("SNARE ROLLOUT", 0.0), ("KICK ROLLOUT", 0.
         while presses and presses[0][0] <= beat + 1e-9:
             _, pad, down = presses.pop(0)
             c.pad(se.PADS.index(pad), down, "lpd8")
+            for k in c.stamps:             # fake times: the press, and anything it let go
+                if k != "__panic__" and c.stamps[k] > 1000:
+                    c.stamps[k] = t
             if down:
                 c.stamps[pad] = t
         n = len(out)
@@ -307,6 +313,53 @@ def test_drum_pads_rmx():
     # snare and kick together
     hits, _, _ = drum_hits([(0, "KICK 1/8", True), (0, "SNARE 1/4", True)], 2)
     assert hits["KICK"] == [0.0, 0.5, 1.0, 1.5] and hits["SNARE"] == [0.0, 1.0], hits
+
+
+def test_toggle_pads():
+    """4.29: effect pads tap on / tap off; a second pad of the same type
+    switches the first one off; HOLD pads, LOOP pads and PANIC still work."""
+    tap = lambda beat, pad: [(beat, pad, True), (beat + 0.05, pad, False)]
+    # tap KICK 1/4, tap KICK 1/8 (1/4 goes off), tap KICK 1/8 again: off
+    hits, _, _ = drum_hits(tap(0, "KICK 1/4") + tap(2, "KICK 1/8") + tap(4, "KICK 1/8"), 6, toggle=True)
+    assert hits["KICK"] == [0.0, 1.0, 2.0, 2.5, 3.0, 3.5], hits
+    # a snare is another type: it plays along with the kick
+    hits, _, _ = drum_hits(tap(0, "KICK 1/4") + tap(0, "SNARE 1/8") + tap(2, "KICK 1/4"), 3, toggle=True)
+    assert hits["KICK"] == [0.0, 1.0] and hits["SNARE"] == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5], hits
+
+    c = fx.Controls(["ECHO", "REVERB", "ROLL", "LOOP 1", "BUILD", "KICK 1/4", "BASS KILL", "DRUMS ONLY"])
+    c.toggles = se.toggle_pads(c.pad_names, [True] * 7 + [False])
+    c.group_of = se.pad_group
+    assert 3 not in c.toggles and 7 not in c.toggles          # LOOP: its own toggle; pad 8: HOLD
+    c.pad(0, True); c.pad(0, False)
+    assert "ECHO" in c.snapshot()
+    c.pad(2, True); c.pad(2, False)                           # ROLL on
+    c.pad(4, True); c.pad(4, False)                           # BUILD is a roll too: ROLL off
+    assert set(c.snapshot()) == {"ECHO", "BUILD"}, c.snapshot()
+    c.pad(7, True)                                            # HOLD pad: only while held
+    assert "DRUMS ONLY" in c.snapshot()
+    c.pad(7, False)
+    assert "DRUMS ONLY" not in c.snapshot()
+    c.pad(0, True, "web"); c.pad(0, False, "web")             # the on-screen pad switches it off too
+    assert set(c.snapshot()) == {"BUILD"}
+    c.pad(3, True); c.pad(3, False)                           # LOOP pads: press counted, not held
+    assert "LOOP 1" in c.presses and "LOOP 1" not in c.snapshot()
+    c.pad(1, True); c.pad(1, False)
+    c.pad(3, True); c.pad(7, True)                            # PANIC: pads 4 + 8 together
+    assert not c.snapshot() and not c.latched
+    c.pad(3, False); c.pad(7, False)
+    c.pad(1, True); c.pad(1, False)                           # after PANIC a tap is "on" again
+    assert set(c.snapshot()) == {"REVERB"}
+    c.set_pads(c.pad_names, c.toggles)                        # Customize saved: all let go
+    assert not c.snapshot()
+
+    import hub
+    h = hub.Hub.__new__(hub.Hub)
+    h.settings = dict(hub.DEFAULTS)
+    assert h.fx_toggles() == set(range(8))                    # default: every effect pad toggles
+    h.settings["fx_toggle"] = [False] * 8
+    assert h.fx_toggles() == set()
+    h.settings["layout"] = "stems"
+    assert h._pads_now() == (list(se.STEM_PADS), set())
 
 
 def test_drum_rollout_and_rate():
